@@ -45,6 +45,15 @@
       <button class="nav-item" data-view="phone">
         <span class="ico">▤</span> Phone
       </button>
+      <button class="nav-item" data-view="forge">
+        <span class="ico">⌘</span> Forge
+      </button>
+      <button class="nav-item" data-view="self">
+        <span class="ico">◈</span> Self
+      </button>
+      <button class="nav-item" data-view="security">
+        <span class="ico">⛨</span> Fortress
+      </button>
       <button class="nav-item" data-view="audit">
         <span class="ico">≡</span> Audit
       </button>
@@ -290,6 +299,181 @@
       <div class="row-actions">
         <button class="btn ghost" id="btnRefreshAudit">Refresh</button>
         <button class="btn danger" id="btnClearAudit">Clear log</button>
+      </div>
+    </section>
+
+    <!-- ══ Forge — the development environment ═══════════════════ -->
+    <section class="view" id="view-forge">
+      <div class="forge-bar">
+        <div class="forge-projects">
+          <label class="mini-label">Projects</label>
+          <select id="forgeProjectSelect"></select>
+        </div>
+        <div class="forge-new">
+          <input id="forgeNewName" type="text" placeholder="new-project-name" />
+          <select id="forgeNewTemplate"></select>
+          <button class="btn primary small" id="btnForgeCreate">Create</button>
+        </div>
+      </div>
+
+      <div class="forge-grid">
+        <aside class="forge-tree">
+          <div class="tree-head">
+            <span>Files</span>
+            <button class="btn ghost tiny" id="btnForgeNewFile">+</button>
+          </div>
+          <div class="tree-list" id="forgeTree"></div>
+        </aside>
+
+        <div class="forge-editor">
+          <div class="editor-head">
+            <span class="editor-path" id="forgeFilePath">No file open</span>
+            <div class="editor-actions">
+              <button class="btn ghost tiny" id="btnForgeCheck">Check</button>
+              <button class="btn ghost tiny" id="btnForgeExplain">Explain</button>
+              <button class="btn primary tiny" id="btnForgeSave">Save</button>
+            </div>
+          </div>
+          <div class="editor-wrap">
+            <div class="gutter" id="forgeGutter"></div>
+            <textarea id="forgeCode" spellcheck="false" placeholder="Open a file, or ask Harmony to build something."></textarea>
+          </div>
+          <div class="editor-foot">
+            <span id="forgeStatus">Ready</span>
+            <div class="editor-actions">
+              <button class="btn ghost tiny" id="btnForgeRun">Run</button>
+              <button class="btn ghost tiny" id="btnForgeInstall">Install deps</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="forge-ask">
+        <label class="mini-label">Ask Harmony to build or change something</label>
+        <div class="ask-row">
+          <textarea id="forgeRequest" rows="2" placeholder="Build a pricing page with three tiers, dark theme, and a monthly/yearly toggle."></textarea>
+          <button class="btn primary" id="btnForgeGenerate">Generate</button>
+        </div>
+        <div class="plan-panel hidden" id="forgePlan">
+          <div class="plan-head">
+            <strong id="forgePlanTitle">Proposed files</strong>
+            <span class="muted" id="forgePlanProvider"></span>
+          </div>
+          <p class="plan-note" id="forgePlanNote"></p>
+          <div class="plan-files" id="forgePlanFiles"></div>
+          <div class="row-actions">
+            <button class="btn ghost" id="btnForgeDiscard">Discard</button>
+            <button class="btn primary" id="btnForgeApply">Write files</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="forge-output">
+        <div class="output-head">
+          <span>Output</span>
+          <button class="btn ghost tiny" id="btnForgeClearOut">Clear</button>
+        </div>
+        <pre id="forgeOut">Nothing run yet.</pre>
+      </div>
+    </section>
+
+    <!-- ══ Self — Harmony edits her own code ═════════════════════ -->
+    <section class="view" id="view-self">
+      <div class="self-cards">
+        <div class="stat-card">
+          <div class="stat-label">Source integrity</div>
+          <div class="stat-value" id="selfIntegrity">—</div>
+          <div class="stat-hint" id="selfIntegrityHint">Checking…</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Git</div>
+          <div class="stat-value" id="selfGit">—</div>
+          <div class="stat-hint" id="selfGitHint">—</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Code model</div>
+          <div class="stat-value" id="selfModel">—</div>
+          <div class="stat-hint" id="selfModelHint">—</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Source files</div>
+          <div class="stat-value" id="selfFiles">—</div>
+          <div class="stat-hint">Harmony's own code</div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h3>Change your own code</h3>
+        <p class="muted">
+          Describe the change. Harmony writes it, shows you the diff, and only
+          applies it when you say so. Every change is backed up and compiled first.
+        </p>
+        <textarea id="selfInstruction" rows="3"
+          placeholder="Add a weather skill that uses Open-Meteo and speaks the forecast."></textarea>
+        <div class="row-actions">
+          <button class="btn primary" id="btnSelfPropose">Propose change</button>
+          <button class="btn ghost" id="btnSelfRefresh">Refresh status</button>
+        </div>
+
+        <div class="plan-panel hidden" id="selfPlan">
+          <div class="plan-head">
+            <strong id="selfPlanTitle">Proposed change</strong>
+            <span class="muted" id="selfPlanProvider"></span>
+          </div>
+          <p class="plan-note" id="selfPlanNote"></p>
+          <div class="diff-list" id="selfDiffs"></div>
+          <div class="row-actions">
+            <button class="btn ghost" id="btnSelfDiscard">Discard</button>
+            <button class="btn primary" id="btnSelfApply">Apply and compile</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h3>Push to GitHub</h3>
+        <div class="ask-row">
+          <input id="selfCommitMessage" type="text" placeholder="Commit message" />
+          <label class="check"><input type="checkbox" id="selfPush" /> push</label>
+          <button class="btn primary" id="btnSelfCommit">Commit</button>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h3>Backups</h3>
+        <div class="backup-list" id="selfBackups"></div>
+      </div>
+    </section>
+
+    <!-- ══ Fortress — security ═══════════════════════════════════ -->
+    <section class="view" id="view-security">
+      <div class="self-cards" id="secChecks"></div>
+
+      <div class="panel">
+        <h3>Access token</h3>
+        <p class="muted">
+          With a token set, every API call must carry it. Harmony still opens for
+          your voice; this protects the programming interface.
+        </p>
+        <div class="row-actions">
+          <button class="btn primary" id="btnIssueToken">Issue token</button>
+          <button class="btn ghost" id="btnRefreshSecurity">Refresh</button>
+        </div>
+        <pre class="token-box hidden" id="tokenBox"></pre>
+      </div>
+
+      <div class="panel">
+        <h3>Scan a snippet</h3>
+        <textarea id="scanInput" rows="4" placeholder="Paste code or text to check for credentials."></textarea>
+        <div class="row-actions">
+          <button class="btn primary" id="btnScan">Scan</button>
+        </div>
+        <pre class="token-box hidden" id="scanResult"></pre>
+      </div>
+
+      <div class="panel">
+        <h3>Threat log</h3>
+        <p class="muted">Blocked attempts and security events, newest first.</p>
+        <div class="audit-list" id="threatList"></div>
       </div>
     </section>
 

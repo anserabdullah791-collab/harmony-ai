@@ -870,6 +870,9 @@
     if (name === "skills") loadSkills().catch(() => {});
     if (name === "memory") loadMemory().catch(() => {});
     if (name === "audit") loadAudit().catch(() => {});
+    if (name === "forge") loadForge().catch(() => {});
+    if (name === "self") loadSelf().catch(() => {});
+    if (name === "security") loadSecurity().catch(() => {});
   }
 
   // ── Boot ───────────────────────────────────────────────
@@ -894,6 +897,66 @@
 
     $("btnClearTurns").addEventListener("click", clearTurns);
     $("btnRefreshAudit").addEventListener("click", () => loadAudit().catch(() => {}));
+    // Forge
+    $("forgeProjectSelect").addEventListener("change", async (e) => {
+      forge.project = e.target.value;
+      forge.file = null;
+      $("forgeFilePath").textContent = "No file open";
+      $("forgeCode").value = "";
+      $("forgeGutter").textContent = "";
+      await forgeLoadTree();
+    });
+    $("btnForgeCreate").addEventListener("click", forgeCreateProject);
+    $("btnForgeNewFile").addEventListener("click", forgeNewFile);
+    $("btnForgeSave").addEventListener("click", forgeSave);
+    $("btnForgeRun").addEventListener("click", forgeRun);
+    $("btnForgeCheck").addEventListener("click", forgeCheck);
+    $("btnForgeExplain").addEventListener("click", forgeExplain);
+    $("btnForgeInstall").addEventListener("click", forgeInstall);
+    $("btnForgeGenerate").addEventListener("click", forgeGenerate);
+    $("btnForgeApply").addEventListener("click", forgeApply);
+    $("btnForgeDiscard").addEventListener("click", () => {
+      $("forgePlan").classList.add("hidden");
+      forge.plan = null;
+    });
+    $("btnForgeClearOut").addEventListener("click", () => {
+      $("forgeOut").textContent = "Nothing run yet.";
+    });
+
+    $("forgeCode").addEventListener("input", () => {
+      forge.dirty = true;
+      forgeRenderGutter();
+      $("forgeStatus").textContent = "Unsaved";
+    });
+    $("forgeCode").addEventListener("scroll", () => {
+      $("forgeGutter").scrollTop = $("forgeCode").scrollTop;
+    });
+    $("forgeCode").addEventListener("keydown", (e) => {
+      if (e.key === "Tab") {
+        e.preventDefault();
+        const el = e.target;
+        const start = el.selectionStart;
+        el.value = el.value.slice(0, start) + "  " + el.value.slice(el.selectionEnd);
+        el.selectionStart = el.selectionEnd = start + 2;
+        forgeRenderGutter();
+      }
+    });
+
+    // Self
+    $("btnSelfPropose").addEventListener("click", selfPropose);
+    $("btnSelfApply").addEventListener("click", selfApply);
+    $("btnSelfRefresh").addEventListener("click", loadSelf);
+    $("btnSelfCommit").addEventListener("click", selfCommit);
+    $("btnSelfDiscard").addEventListener("click", () => {
+      $("selfPlan").classList.add("hidden");
+      selfProposal = null;
+    });
+
+    // Fortress
+    $("btnIssueToken").addEventListener("click", issueToken);
+    $("btnRefreshSecurity").addEventListener("click", loadSecurity);
+    $("btnScan").addEventListener("click", scanSnippet);
+
     $("btnClearAudit").addEventListener("click", clearAudit);
 
     // Voice gate
@@ -1090,6 +1153,492 @@
     } finally {
       btn.disabled = false;
       btn.textContent = "Download speaker model";
+    }
+  }
+
+  // ══ Forge ═══════════════════════════════════════════════════
+  const forge = {
+    project: null,
+    file: null,
+    plan: null,
+    dirty: false,
+  };
+
+  async function loadForge() {
+    try {
+      const data = await api("/api/forge/projects");
+      const select = $("forgeProjectSelect");
+      select.innerHTML = data.projects.length
+        ? data.projects.map((p) => `<option value="${p.name}">${p.name}</option>`).join("")
+        : '<option value="">No projects yet</option>';
+
+      const templateSelect = $("forgeNewTemplate");
+      if (!templateSelect.options.length) {
+        templateSelect.innerHTML = Object.entries(data.templates)
+          .map(([key, label]) => `<option value="${key}">${label}</option>`)
+          .join("");
+      }
+
+      if (!forge.project && data.projects.length) {
+        forge.project = data.projects[0].name;
+        select.value = forge.project;
+        await forgeLoadTree();
+      }
+    } catch (err) {
+      toast(`Forge: ${err.message}`);
+    }
+  }
+
+  async function forgeLoadTree() {
+    if (!forge.project) return;
+    try {
+      const data = await api(`/api/forge/projects/${encodeURIComponent(forge.project)}`);
+      const tree = $("forgeTree");
+      const files = data.files.filter((f) => f.type === "file");
+      tree.innerHTML = files.length
+        ? files
+            .map(
+              (f) =>
+                `<button class="tree-item" data-path="${f.path}">${f.path}` +
+                (f.language ? `<span class="lang">${f.language}</span>` : "") +
+                `</button>`
+            )
+            .join("")
+        : '<p class="muted" style="padding:10px;font-size:12px">Empty project.</p>';
+
+      tree.querySelectorAll(".tree-item").forEach((btn) => {
+        btn.addEventListener("click", () => forgeOpenFile(btn.dataset.path));
+      });
+    } catch (err) {
+      toast(`Files: ${err.message}`);
+    }
+  }
+
+  async function forgeOpenFile(path) {
+    if (!forge.project) return;
+    try {
+      const data = await api(
+        `/api/forge/projects/${encodeURIComponent(forge.project)}/file?path=${encodeURIComponent(path)}`
+      );
+      forge.file = path;
+      forge.dirty = false;
+      $("forgeFilePath").textContent = `${path} · ${data.language}`;
+      $("forgeCode").value = data.content;
+      forgeRenderGutter();
+      $("forgeStatus").textContent = `${data.lines} lines`;
+      document.querySelectorAll(".tree-item").forEach((b) => {
+        b.classList.toggle("active", b.dataset.path === path);
+      });
+    } catch (err) {
+      toast(`Open: ${err.message}`);
+    }
+  }
+
+  function forgeRenderGutter() {
+    const lines = $("forgeCode").value.split("\n").length;
+    $("forgeGutter").textContent = Array.from({ length: lines }, (_, i) => i + 1).join("\n");
+    $("forgeGutter").scrollTop = $("forgeCode").scrollTop;
+  }
+
+  async function forgeSave() {
+    if (!forge.project || !forge.file) {
+      toast("Open a file first");
+      return;
+    }
+    try {
+      await api(`/api/forge/projects/${encodeURIComponent(forge.project)}/file`, {
+        method: "PUT",
+        body: JSON.stringify({ path: forge.file, content: $("forgeCode").value }),
+      });
+      forge.dirty = false;
+      $("forgeStatus").textContent = "Saved";
+      toast("Saved");
+      await forgeLoadTree();
+    } catch (err) {
+      toast(`Save failed: ${err.message}`);
+    }
+  }
+
+  async function forgeRun() {
+    if (!forge.project) return;
+    $("forgeOut").textContent = "Running…";
+    try {
+      const data = await api(
+        `/api/forge/projects/${encodeURIComponent(forge.project)}/run`,
+        { method: "POST" }
+      );
+      let out = data.output || "(no output)";
+      if (data.preview) out += `\n\nPreview: ${data.preview}`;
+      if (data.error) out += `\n\n${data.error}`;
+      $("forgeOut").textContent = out;
+    } catch (err) {
+      $("forgeOut").textContent = `Error: ${err.message}`;
+    }
+  }
+
+  async function forgeGenerate() {
+    const request = $("forgeRequest").value.trim();
+    if (!request) {
+      toast("Describe what to build");
+      return;
+    }
+    if (!forge.project) {
+      toast("Create a project first");
+      return;
+    }
+
+    $("forgePlan").classList.remove("hidden");
+    $("forgePlanNote").textContent = "Thinking…";
+    $("forgePlanFiles").innerHTML = "";
+
+    try {
+      const plan = await api(
+        `/api/forge/projects/${encodeURIComponent(forge.project)}/generate`,
+        { method: "POST", body: JSON.stringify({ request }) }
+      );
+
+      if (!plan.ok) {
+        $("forgePlanNote").textContent = plan.explanation || "Could not generate.";
+        $("forgePlanFiles").innerHTML = "";
+        return;
+      }
+
+      forge.plan = plan;
+      $("forgePlanTitle").textContent = `${plan.files.length} file(s) ready`;
+      $("forgePlanProvider").textContent = plan.provider;
+      $("forgePlanNote").textContent =
+        plan.explanation + (plan.warnings.length ? ` — ${plan.warnings.join(" ")}` : "");
+      $("forgePlanFiles").innerHTML = plan.files
+        .map(
+          (f) =>
+            `<div class="plan-file"><span>${f.path}</span><span>${f.lines} lines · ${f.action}</span></div>`
+        )
+        .join("");
+    } catch (err) {
+      $("forgePlanNote").textContent = `Error: ${err.message}`;
+    }
+  }
+
+  async function forgeApply() {
+    if (!forge.plan) return;
+    try {
+      const result = await api(
+        `/api/forge/projects/${encodeURIComponent(forge.project)}/apply`,
+        {
+          method: "POST",
+          body: JSON.stringify({
+            files: forge.plan.files,
+            explanation: forge.plan.explanation,
+          }),
+        }
+      );
+
+      $("forgePlan").classList.add("hidden");
+      $("forgeRequest").value = "";
+      forge.plan = null;
+
+      let message = `Wrote ${result.written.length} file(s).`;
+      if (result.syntax && !result.syntax.ok) {
+        message += ` ${result.syntax.problems.length} syntax problem(s) — press Check.`;
+      }
+      $("forgeOut").textContent = message;
+      toast("Files written");
+      await forgeLoadTree();
+    } catch (err) {
+      toast(`Write failed: ${err.message}`);
+    }
+  }
+
+  async function forgeCheck() {
+    if (!forge.project) return;
+    try {
+      const data = await api(
+        `/api/forge/projects/${encodeURIComponent(forge.project)}/check`,
+        { method: "POST" }
+      );
+      $("forgeOut").textContent = data.ok
+        ? "All files compile cleanly."
+        : data.problems.map((p) => `${p.path}\n${p.error}`).join("\n\n");
+    } catch (err) {
+      $("forgeOut").textContent = `Check failed: ${err.message}`;
+    }
+  }
+
+  async function forgeExplain() {
+    if (!forge.project || !forge.file) {
+      toast("Open a file first");
+      return;
+    }
+    $("forgeOut").textContent = "Reading…";
+    try {
+      const data = await api(
+        `/api/forge/projects/${encodeURIComponent(forge.project)}/explain`,
+        { method: "POST", body: JSON.stringify({ path: forge.file }) }
+      );
+      $("forgeOut").textContent = data.explanation;
+    } catch (err) {
+      $("forgeOut").textContent = `Error: ${err.message}`;
+    }
+  }
+
+  async function forgeInstall() {
+    if (!forge.project) return;
+    $("forgeOut").textContent = "Installing…";
+    try {
+      const data = await api(
+        `/api/forge/projects/${encodeURIComponent(forge.project)}/install`,
+        { method: "POST" }
+      );
+      $("forgeOut").textContent = data.output || data.error || "Done.";
+    } catch (err) {
+      $("forgeOut").textContent = `Error: ${err.message}`;
+    }
+  }
+
+  async function forgeCreateProject() {
+    const name = $("forgeNewName").value.trim();
+    const template = $("forgeNewTemplate").value;
+    if (!name) {
+      toast("Give the project a name");
+      return;
+    }
+    try {
+      await api("/api/forge/projects", {
+        method: "POST",
+        body: JSON.stringify({ name, template }),
+      });
+      forge.project = name;
+      $("forgeNewName").value = "";
+      await loadForge();
+      $("forgeProjectSelect").value = name;
+      await forgeLoadTree();
+      toast(`Created ${name}`);
+    } catch (err) {
+      toast(`Create failed: ${err.message}`);
+    }
+  }
+
+  async function forgeNewFile() {
+    if (!forge.project) {
+      toast("Create a project first");
+      return;
+    }
+    const path = prompt("New file path (e.g. about.html):");
+    if (!path) return;
+    try {
+      await api(`/api/forge/projects/${encodeURIComponent(forge.project)}/file`, {
+        method: "PUT",
+        body: JSON.stringify({ path, content: "" }),
+      });
+      await forgeLoadTree();
+      await forgeOpenFile(path);
+    } catch (err) {
+      toast(`Error: ${err.message}`);
+    }
+  }
+
+  // ══ Self ════════════════════════════════════════════════════
+  let selfProposal = null;
+
+  async function loadSelf() {
+    try {
+      const data = await api("/api/self/status");
+
+      const integrity = $("selfIntegrity");
+      integrity.textContent = data.integrity.ok ? "Clean" : "Changed";
+      integrity.className = "stat-value " + (data.integrity.ok ? "good" : "bad");
+      $("selfIntegrityHint").textContent = data.integrity.message;
+
+      $("selfGit").textContent = data.git.clean ? "Clean" : `${data.git.changes.length} changed`;
+      $("selfGit").className = "stat-value " + (data.git.clean ? "good" : "");
+      $("selfGitHint").textContent = `${data.git.branch || "no branch"} · ${data.git.remote ? "remote set" : "no remote"}`;
+
+      $("selfModel").textContent = data.model.usable ? "Connected" : "Not set";
+      $("selfModel").className = "stat-value " + (data.model.usable ? "good" : "bad");
+      $("selfModelHint").textContent = data.model.usable
+        ? `${data.model.configured_provider} · ${data.model.model}`
+        : "Add a key in .env";
+
+      const backups = $("selfBackups");
+      backups.innerHTML = data.backups.length
+        ? data.backups
+            .map(
+              (b) =>
+                `<div class="backup-row"><span>${b.name} · ${b.files.length} file(s)</span>` +
+                `<button class="btn ghost tiny" data-backup="${b.name}">Restore</button></div>`
+            )
+            .join("")
+        : '<p class="muted">No backups yet.</p>';
+
+      backups.querySelectorAll("[data-backup]").forEach((btn) => {
+        btn.addEventListener("click", () => selfRollback(btn.dataset.backup));
+      });
+
+      const tree = await api("/api/self/tree");
+      $("selfFiles").textContent = tree.count;
+    } catch (err) {
+      toast(`Self: ${err.message}`);
+    }
+  }
+
+  async function selfPropose() {
+    const instruction = $("selfInstruction").value.trim();
+    if (!instruction) {
+      toast("Describe the change");
+      return;
+    }
+
+    $("selfPlan").classList.remove("hidden");
+    $("selfPlanNote").textContent = "Working out the change…";
+    $("selfDiffs").innerHTML = "";
+
+    try {
+      const data = await api("/api/self/propose", {
+        method: "POST",
+        body: JSON.stringify({ instruction }),
+      });
+
+      selfProposal = data;
+      $("selfPlanTitle").textContent = data.changes.length
+        ? `${data.changes.length} file(s) to change`
+        : "No change proposed";
+      $("selfPlanProvider").textContent = data.provider;
+      $("selfPlanNote").textContent = data.explanation;
+
+      $("selfDiffs").innerHTML = data.diff
+        .map((d) => {
+          const body = d.diff
+            .split("\n")
+            .map((line) => {
+              const cls = line.startsWith("+") ? "diff-add" : line.startsWith("-") ? "diff-del" : "";
+              return cls ? `<span class="${cls}">${escapeForge(line)}</span>` : escapeForge(line);
+            })
+            .join("\n");
+          return (
+            `<div class="diff-block"><div class="diff-head"><span>${d.path}</span>` +
+            `<span>+${d.added} −${d.removed}</span></div>` +
+            `<pre class="diff-body">${body}</pre></div>`
+          );
+        })
+        .join("");
+    } catch (err) {
+      $("selfPlanNote").textContent = `Error: ${err.message}`;
+    }
+  }
+
+  function escapeForge(text) {
+    return String(text).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
+  }
+
+  async function selfApply() {
+    if (!selfProposal) return;
+    try {
+      const result = await api("/api/self/apply", {
+        method: "POST",
+        body: JSON.stringify({ proposal_id: selfProposal.id }),
+      });
+      $("selfPlan").classList.add("hidden");
+      $("selfInstruction").value = "";
+      selfProposal = null;
+      toast(result.message || "Applied");
+      await loadSelf();
+    } catch (err) {
+      toast(`Apply failed: ${err.message}`);
+    }
+  }
+
+  async function selfRollback(name) {
+    if (!confirm(`Restore backup ${name}?`)) return;
+    try {
+      const result = await api("/api/self/rollback", {
+        method: "POST",
+        body: JSON.stringify({ name }),
+      });
+      toast(`Restored ${result.restored.length} file(s)`);
+      await loadSelf();
+    } catch (err) {
+      toast(`Restore failed: ${err.message}`);
+    }
+  }
+
+  async function selfCommit() {
+    const message = $("selfCommitMessage").value.trim();
+    if (!message) {
+      toast("Write a commit message");
+      return;
+    }
+    try {
+      const result = await api("/api/self/commit", {
+        method: "POST",
+        body: JSON.stringify({ message, push: $("selfPush").checked }),
+      });
+      toast(result.message || "Committed");
+      $("selfCommitMessage").value = "";
+      await loadSelf();
+    } catch (err) {
+      toast(`Commit failed: ${err.message}`);
+    }
+  }
+
+  // ══ Fortress ════════════════════════════════════════════════
+  async function loadSecurity() {
+    try {
+      const data = await api("/api/security/posture");
+
+      $("secChecks").innerHTML = data.checks
+        .map(
+          (c) =>
+            `<div class="stat-card"><div class="stat-label">${c.name}</div>` +
+            `<div class="stat-value ${c.ok ? "good" : "bad"}">${c.ok ? "On" : "Off"}</div>` +
+            `<div class="stat-hint">${c.hint}</div></div>`
+        )
+        .join("");
+
+      const threats = await api("/api/security/threats?limit=60");
+      $("threatList").innerHTML = threats.threats.length
+        ? threats.threats
+            .slice()
+            .reverse()
+            .map(
+              (t) =>
+                `<div class="audit-row"><div class="audit-main">` +
+                `<span class="audit-kind">${t.kind}</span>` +
+                `<span class="audit-detail">${escapeForge(t.detail)}</span></div>` +
+                `<span class="audit-time">${new Date(t.at * 1000).toLocaleTimeString()}</span></div>`
+            )
+            .join("")
+        : '<p class="muted">Nothing blocked yet.</p>';
+    } catch (err) {
+      toast(`Security: ${err.message}`);
+    }
+  }
+
+  async function issueToken() {
+    if (!confirm("Issue a new access token? Existing clients will need the new one.")) return;
+    try {
+      const data = await api("/api/security/token", { method: "POST" });
+      $("tokenBox").classList.remove("hidden");
+      $("tokenBox").textContent = data.token;
+      toast("Token issued — copy it now");
+    } catch (err) {
+      toast(`Token: ${err.message}`);
+    }
+  }
+
+  async function scanSnippet() {
+    const content = $("scanInput").value;
+    if (!content.trim()) return;
+    try {
+      const data = await api("/api/security/scan", {
+        method: "POST",
+        body: JSON.stringify({ content }),
+      });
+      $("scanResult").classList.remove("hidden");
+      $("scanResult").textContent = data.clean
+        ? "Clean — no credentials found."
+        : data.findings.map((f) => `${f.kind}: ${f.preview}`).join("\n");
+    } catch (err) {
+      toast(`Scan: ${err.message}`);
     }
   }
 

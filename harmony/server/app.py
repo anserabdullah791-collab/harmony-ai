@@ -20,8 +20,11 @@ from fastapi.staticfiles import StaticFiles
 
 from .. import config
 from ..core.agent import agent
+from ..security import hardening
 from ..security.audit import audit
+from ..selfmod import integrity
 from . import network
+from .forge_routes import router as forge_router
 from .routes import router
 from .ws import manager
 
@@ -41,7 +44,26 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+@app.middleware("http")
+async def fortify(request: Any, call_next: Any) -> Any:
+    """Attach security headers and screen obviously hostile traffic."""
+    client = request.client.host if request.client else "unknown"
+
+    allowed, _ = hardening.limiter.allow(client)
+    if not allowed:
+        hardening.record(
+            hardening.Threat("rate_limit", "Too many requests", client, "medium")
+        )
+        return JSONResponse({"error": "Too many requests."}, status_code=429)
+
+    response = await call_next(request)
+    for name, value in hardening.security_headers().items():
+        response.headers[name] = value
+    return response
+
+
 app.include_router(router)
+app.include_router(forge_router)
 
 
 @app.on_event("startup")
@@ -53,6 +75,22 @@ async def on_startup() -> None:
         manager.broadcast_threadsafe(message)
 
     agent.subscribe(forward)
+
+    if config.get("integrity_check_on_start", True):
+        try:
+            state = integrity.verify()
+            if not state.get("known"):
+                integrity.save_manifest()
+            elif not state.get("ok"):
+                audit.record(
+                    "integrity",
+                    channel="system",
+                    detail=f"Source changed: {', '.join(state.get('changed', [])[:5])}",
+                    ok=False,
+                )
+        except Exception:
+            pass
+
     audit.record("startup", channel="system", detail="Harmony server started")
 
 

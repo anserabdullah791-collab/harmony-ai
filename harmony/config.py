@@ -70,6 +70,21 @@ DEFAULT_CONFIG: Dict[str, Any] = {
     "download_dir": str(Path.home() / "Downloads" / "Harmony"),
     "workspace_dir": str(Path.home() / "HarmonyWorkspace"),
 
+    # Forge — Harmony's development environment ---------------------------
+    "forge_dir": str(Path.home() / "HarmonyForge"),
+    "forge_max_run_seconds": 45,
+    "forge_allow_run": True,
+    "forge_auto_check_syntax": True,
+    "self_update_enabled": True,
+    "self_update_require_tests": True,
+
+    # Fortress — hardening ------------------------------------------------
+    "auth_required": False,
+    "rate_limit_per_minute": 120,
+    "allow_lan_only": True,
+    "prompt_injection_guard": True,
+    "integrity_check_on_start": True,
+
     # Model ----------------------------------------------------------------
     "llm_provider": "none",  # none | openai | anthropic
     "llm_model": "gpt-4o-mini",
