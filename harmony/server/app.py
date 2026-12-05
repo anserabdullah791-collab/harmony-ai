@@ -1,0 +1,121 @@
+"""
+Harmony AI server.
+
+Serves the dashboard, the REST API and the live WebSocket. Runs on the
+MacBook at http://localhost:8420 by default.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+from pathlib import Path
+from typing import Any, Dict
+
+import uvicorn
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+
+from .. import config
+from ..core.agent import agent
+from ..security.audit import audit
+from .routes import router
+from .ws import manager
+
+DASHBOARD_DIR = Path(__file__).resolve().parent.parent / "dashboard"
+
+app = FastAPI(
+    title="Harmony AI",
+    description="Abdullah Anser's personal voice assistant.",
+    version="1.0.0",
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:8420", "http://127.0.0.1:8420"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+app.include_router(router)
+
+
+@app.on_event("startup")
+async def on_startup() -> None:
+    config.ensure_directories()
+    manager.bind_loop(asyncio.get_running_loop())
+
+    def forward(message: Dict[str, Any]) -> None:
+        manager.broadcast_threadsafe(message)
+
+    agent.subscribe(forward)
+    audit.record("startup", channel="system", detail="Harmony server started")
+
+
+@app.on_event("shutdown")
+async def on_shutdown() -> None:
+    audit.record("shutdown_complete", channel="system", detail="Harmony server stopped")
+
+
+@app.websocket("/ws")
+async def websocket_endpoint(websocket: WebSocket) -> None:
+    await manager.connect(websocket)
+    try:
+        await websocket.send_json(
+            {
+                "event": "hello",
+                "status": agent.status(),
+                "identity": {
+                    "name": config.get("assistant_name", "Harmony"),
+                    "owner": config.get("owner_name"),
+                },
+            }
+        )
+        while True:
+            raw = await websocket.receive_text()
+            # The socket is a monitor by default; commands must go through
+            # /api/command with channel="voice" so the guard can verify them.
+            if raw.strip() == "ping":
+                await websocket.send_json({"event": "pong"})
+    except WebSocketDisconnect:
+        manager.disconnect(websocket)
+    except Exception:
+        manager.disconnect(websocket)
+
+
+@app.get("/")
+def serve_dashboard() -> Any:
+    index = DASHBOARD_DIR / "index.html"
+    if not index.exists():
+        return JSONResponse(
+            {"error": "Dashboard files missing."}, status_code=500
+        )
+    return FileResponse(index)
+
+
+@app.get("/health")
+def health() -> Dict[str, Any]:
+    return {"ok": True, "assistant": config.get("assistant_name", "Harmony")}
+
+
+if DASHBOARD_DIR.exists():
+    app.mount("/static", StaticFiles(directory=str(DASHBOARD_DIR)), name="static")
+
+
+def run() -> None:
+    host = config.get("host", "127.0.0.1")
+    port = int(config.get("port", 8420))
+    uvicorn.run(
+        "harmony.server.app:app",
+        host=host,
+        port=port,
+        log_level="info",
+        reload=False,
+    )
+
+
+if __name__ == "__main__":
+    run()

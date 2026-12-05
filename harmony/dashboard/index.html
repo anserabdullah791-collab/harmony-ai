@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Harmony — Personal AI</title>
+<link rel="stylesheet" href="/static/styles.css" />
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>◈</text></svg>" />
+</head>
+<body>
+
+<div class="app">
+
+  <!-- ── Sidebar ─────────────────────────────────────────── -->
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-mark">◈</div>
+      <div class="brand-text">
+        <h1>Harmony</h1>
+        <p>Personal AI</p>
+      </div>
+    </div>
+
+    <nav class="nav">
+      <button class="nav-item active" data-view="console">
+        <span class="ico">◉</span> Console
+      </button>
+      <button class="nav-item" data-view="settings">
+        <span class="ico">⚙</span> Settings
+      </button>
+      <button class="nav-item" data-view="skills">
+        <span class="ico">✦</span> Skills
+      </button>
+      <button class="nav-item" data-view="memory">
+        <span class="ico">◍</span> Memory
+      </button>
+      <button class="nav-item" data-view="audit">
+        <span class="ico">≡</span> Audit
+      </button>
+    </nav>
+
+    <div class="sidebar-foot">
+      <div class="owner-card">
+        <div class="owner-label">Owner &amp; Creator</div>
+        <div class="owner-name" id="ownerName">Abdullah Anser</div>
+      </div>
+      <button class="btn danger block" id="btnShutdown">Shut Down Harmony</button>
+    </div>
+  </aside>
+
+  <!-- ── Main ────────────────────────────────────────────── -->
+  <main class="main">
+
+    <header class="topbar">
+      <div class="status-cluster">
+        <span class="dot" id="connDot"></span>
+        <span id="connText">Connecting…</span>
+      </div>
+      <div class="pill-group">
+        <span class="pill" id="pillVoice">Voice only</span>
+        <span class="pill" id="pillTrust">Trust off</span>
+        <span class="pill" id="pillAwake">Awake</span>
+      </div>
+    </header>
+
+    <!-- Console -->
+    <section class="view active" id="view-console">
+      <div class="console-wrap">
+        <div class="log" id="log"></div>
+
+        <div class="pending-card hidden" id="pendingCard">
+          <div class="pending-text">
+            <strong>Waiting for your confirmation</strong>
+            <span id="pendingDesc"></span>
+          </div>
+          <div class="pending-actions">
+            <button class="btn ghost" id="btnDeny">Cancel</button>
+            <button class="btn primary" id="btnApprove">Approve</button>
+          </div>
+        </div>
+
+        <div class="voice-bar">
+          <button class="mic" id="btnMic" title="Hold to talk, or tap to toggle listening">
+            <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+              <rect x="9" y="2" width="6" height="12" rx="3"/>
+              <path d="M5 10a7 7 0 0 0 14 0"/>
+              <line x1="12" y1="17" x2="12" y2="21"/>
+            </svg>
+          </button>
+          <div class="voice-meta">
+            <div class="voice-state" id="voiceState">Tap the mic to start listening</div>
+            <div class="voice-hint" id="voiceHint">Harmony listens for your voice only</div>
+          </div>
+          <button class="btn ghost small" id="btnAwake">Sleep</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Settings -->
+    <section class="view" id="view-settings">
+      <h2>Settings</h2>
+      <p class="muted">Everything here is saved to <code>harmony/config.json</code> on your Mac.</p>
+
+      <div class="grid">
+        <div class="field">
+          <label>Your name</label>
+          <input id="sOwner" type="text" />
+        </div>
+        <div class="field">
+          <label>Assistant name</label>
+          <input id="sName" type="text" />
+        </div>
+        <div class="field">
+          <label>Voice</label>
+          <select id="sVoice"></select>
+        </div>
+        <div class="field">
+          <label>Speech rate <span class="hint" id="rateVal">175</span></label>
+          <input id="sRate" type="range" min="120" max="260" step="5" />
+        </div>
+        <div class="field">
+          <label>Wake word</label>
+          <input id="sWake" type="text" />
+        </div>
+        <div class="field">
+          <label>LLM provider</label>
+          <select id="sLLM">
+            <option value="none">None (rule-based)</option>
+            <option value="openai">OpenAI</option>
+            <option value="anthropic">Anthropic</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="field">
+        <label>Personality</label>
+        <textarea id="sPersonality" rows="3"></textarea>
+      </div>
+
+      <div class="toggles">
+        <label class="toggle"><input type="checkbox" id="sVoiceOnly" /><span></span> Voice-only commands</label>
+        <label class="toggle"><input type="checkbox" id="sTrust" /><span></span> Trust mode (skip confirmations)</label>
+        <label class="toggle"><input type="checkbox" id="sSpeak" /><span></span> Speak responses out loud</label>
+        <label class="toggle"><input type="checkbox" id="sWakeReq" /><span></span> Require wake word</label>
+      </div>
+
+      <div class="row-actions">
+        <button class="btn primary" id="btnSaveSettings">Save settings</button>
+        <button class="btn ghost" id="btnResetSettings">Restore defaults</button>
+      </div>
+    </section>
+
+    <!-- Skills -->
+    <section class="view" id="view-skills">
+      <h2>Skills</h2>
+      <p class="muted">Turn capabilities on or off. High-risk skills always ask before running.</p>
+      <div class="skill-list" id="skillList"></div>
+    </section>
+
+    <!-- Memory -->
+    <section class="view" id="view-memory">
+      <h2>Memory</h2>
+      <p class="muted">Facts Harmony keeps about you. Say “remember that …” to add one.</p>
+      <div class="card-list" id="factList"></div>
+      <div class="row-actions">
+        <button class="btn ghost" id="btnClearTurns">Clear conversation history</button>
+      </div>
+    </section>
+
+    <!-- Audit -->
+    <section class="view" id="view-audit">
+      <h2>Audit log</h2>
+      <p class="muted">Every command, action and refusal, newest first.</p>
+      <div class="audit-list" id="auditList"></div>
+      <div class="row-actions">
+        <button class="btn ghost" id="btnRefreshAudit">Refresh</button>
+        <button class="btn danger" id="btnClearAudit">Clear log</button>
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="/static/app.js"></script>
+</body>
+</html>

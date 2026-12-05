@@ -1,0 +1,16 @@
+# Secrets
+.env
+*.key
+*.pem
+
+# Runtime
+harmony/config.json
+harmony/audit.log
+harmony/memory.db
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.DS_Store
+*.log
+downloads/

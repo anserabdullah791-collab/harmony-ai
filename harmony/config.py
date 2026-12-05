@@ -1,0 +1,146 @@
+"""
+Harmony AI — configuration layer.
+
+Settings live in harmony/config.json and are editable from the dashboard.
+Nothing here is secret; secrets belong in the project .env file.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import threading
+from pathlib import Path
+from typing import Any, Dict
+
+from dotenv import load_dotenv
+
+BASE_DIR = Path(__file__).resolve().parent
+PROJECT_DIR = BASE_DIR.parent
+CONFIG_PATH = BASE_DIR / "config.json"
+
+load_dotenv(PROJECT_DIR / ".env")
+
+DEFAULT_CONFIG: Dict[str, Any] = {
+    # Identity -------------------------------------------------------------
+    "owner_name": "Abdullah Anser",
+    "assistant_name": "Harmony",
+    "personality": (
+        "Warm, loyal, quick and precise. Speaks like a trusted chief of staff: "
+        "friendly but never wasteful with words. Always addresses Abdullah as Boss."
+    ),
+
+    # Voice ----------------------------------------------------------------
+    "voice_only": True,
+    "voice": "Samantha",
+    "speech_rate": 175,
+    "wake_word": "harmony",
+    "require_wake_word": False,
+    "listen_timeout_seconds": 8,
+    "speak_responses": True,
+
+    # Safety ---------------------------------------------------------------
+    "trust_mode": False,
+    "confirm_risky_actions": True,
+    "confirmation_window_seconds": 30,
+    "max_command_length": 2000,
+    "terminal_timeout_seconds": 60,
+
+    # Skills ---------------------------------------------------------------
+    "skills": {
+        "google_search": True,
+        "web_reader": True,
+        "downloader": True,
+        "terminal": True,
+        "system": True,
+        "files": True,
+        "memory": True,
+        "time_weather": True,
+    },
+
+    # Paths ----------------------------------------------------------------
+    "download_dir": str(Path.home() / "Downloads" / "Harmony"),
+    "workspace_dir": str(Path.home() / "HarmonyWorkspace"),
+
+    # Model ----------------------------------------------------------------
+    "llm_provider": "none",  # none | openai | anthropic
+    "llm_model": "gpt-4o-mini",
+
+    # Server ---------------------------------------------------------------
+    "host": os.getenv("HARMONY_HOST", "127.0.0.1"),
+    "port": int(os.getenv("HARMONY_PORT", "8420")),
+    "audit_log_path": str(BASE_DIR / "audit.log"),
+}
+
+_lock = threading.RLock()
+_cache: Dict[str, Any] | None = None
+
+
+def _deep_merge(base: Dict[str, Any], override: Dict[str, Any]) -> Dict[str, Any]:
+    """Merge override into base without losing new default keys."""
+    out = dict(base)
+    for key, value in override.items():
+        if isinstance(value, dict) and isinstance(out.get(key), dict):
+            out[key] = _deep_merge(out[key], value)
+        else:
+            out[key] = value
+    return out
+
+
+def load_config() -> Dict[str, Any]:
+    """Load config from disk, filling in any missing defaults."""
+    global _cache
+    with _lock:
+        if _cache is not None:
+            return dict(_cache)
+
+        stored: Dict[str, Any] = {}
+        if CONFIG_PATH.exists():
+            try:
+                stored = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+            except (json.JSONDecodeError, OSError):
+                stored = {}
+
+        merged = _deep_merge(DEFAULT_CONFIG, stored)
+        _cache = merged
+        return dict(merged)
+
+
+def save_config(updates: Dict[str, Any]) -> Dict[str, Any]:
+    """Merge updates into the current config and persist it."""
+    global _cache
+    with _lock:
+        current = load_config()
+        merged = _deep_merge(current, updates)
+        CONFIG_PATH.write_text(
+            json.dumps(merged, indent=2, ensure_ascii=False), encoding="utf-8"
+        )
+        _cache = merged
+        return dict(merged)
+
+
+def reset_config() -> Dict[str, Any]:
+    """Restore factory defaults."""
+    global _cache
+    with _lock:
+        if CONFIG_PATH.exists():
+            CONFIG_PATH.unlink()
+        _cache = None
+        return load_config()
+
+
+def get(key: str, default: Any = None) -> Any:
+    """Read one config value, supporting dotted keys like 'skills.terminal'."""
+    value: Any = load_config()
+    for part in key.split("."):
+        if isinstance(value, dict) and part in value:
+            value = value[part]
+        else:
+            return default
+    return value
+
+
+def ensure_directories() -> None:
+    """Create the download and workspace folders if they do not exist."""
+    for key in ("download_dir", "workspace_dir"):
+        Path(get(key)).expanduser().mkdir(parents=True, exist_ok=True)
