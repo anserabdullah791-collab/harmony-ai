@@ -18,6 +18,7 @@ from dotenv import load_dotenv
 BASE_DIR = Path(__file__).resolve().parent
 PROJECT_DIR = BASE_DIR.parent
 CONFIG_PATH = BASE_DIR / "config.json"
+DATA_DIR = BASE_DIR / "data"
 
 load_dotenv(PROJECT_DIR / ".env")
 
@@ -38,6 +39,13 @@ DEFAULT_CONFIG: Dict[str, Any] = {
     "require_wake_word": False,
     "listen_timeout_seconds": 8,
     "speak_responses": True,
+
+    # Voice gate -----------------------------------------------------------
+    # When a voiceprint is enrolled, Harmony stays locked until she hears the
+    # boss's own voice. Nobody else can open her.
+    "voice_gate": True,
+    "auto_lock_minutes": 15,
+    "voiceprint_threshold": None,
 
     # Safety ---------------------------------------------------------------
     "trust_mode": False,
@@ -67,9 +75,12 @@ DEFAULT_CONFIG: Dict[str, Any] = {
     "llm_model": "gpt-4o-mini",
 
     # Server ---------------------------------------------------------------
-    "host": os.getenv("HARMONY_HOST", "127.0.0.1"),
+    # 0.0.0.0 lets the phone reach Harmony over Wi-Fi as well as this Mac.
+    "host": os.getenv("HARMONY_HOST", "0.0.0.0"),
     "port": int(os.getenv("HARMONY_PORT", "8420")),
+    "https": os.getenv("HARMONY_HTTPS", "1") not in ("0", "false", "False"),
     "audit_log_path": str(BASE_DIR / "audit.log"),
+    "data_dir": str(DATA_DIR),
 }
 
 _lock = threading.RLock()
@@ -141,6 +152,6 @@ def get(key: str, default: Any = None) -> Any:
 
 
 def ensure_directories() -> None:
-    """Create the download and workspace folders if they do not exist."""
-    for key in ("download_dir", "workspace_dir"):
+    """Create the folders Harmony writes into."""
+    for key in ("download_dir", "workspace_dir", "data_dir"):
         Path(get(key)).expanduser().mkdir(parents=True, exist_ok=True)

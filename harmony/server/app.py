@@ -21,6 +21,7 @@ from fastapi.staticfiles import StaticFiles
 from .. import config
 from ..core.agent import agent
 from ..security.audit import audit
+from . import network
 from .routes import router
 from .ws import manager
 
@@ -34,7 +35,7 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:8420", "http://127.0.0.1:8420"],
+    allow_origins=["*"],  # Harmony is bound to the local network only
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -106,14 +107,25 @@ if DASHBOARD_DIR.exists():
 
 
 def run() -> None:
-    host = config.get("host", "127.0.0.1")
+    host = config.get("host", "0.0.0.0")
     port = int(config.get("port", 8420))
+
+    ssl_kwargs: Dict[str, Any] = {}
+    if config.get("https", True):
+        if network.ensure_certificate():
+            files = network.cert_files()
+            if files:
+                ssl_kwargs = files
+
+    print(network.terminal_banner(), flush=True)
+
     uvicorn.run(
         "harmony.server.app:app",
         host=host,
         port=port,
         log_level="info",
         reload=False,
+        **ssl_kwargs,
     )
 
 

@@ -14,3 +14,10 @@ venv/
 .DS_Store
 *.log
 downloads/
+
+# Voice gate runtime
+harmony/data/
+harmony/memory.json
+
+# Speaker model (downloaded by install.sh)
+harmony/voice/models/*.onnx

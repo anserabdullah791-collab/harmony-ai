@@ -2,6 +2,12 @@ fastapi==0.115.6
 uvicorn[standard]==0.34.0
 pydantic==2.10.4
 python-dotenv==1.0.1
+python-multipart==0.0.20
 httpx==0.28.1
 beautifulsoup4==4.12.3
 lxml==5.3.0
+
+# Voice gate — speaker embeddings
+numpy>=1.26
+onnxruntime>=1.17
+qrcode==7.4.2

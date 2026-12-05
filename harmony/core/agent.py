@@ -19,6 +19,8 @@ from ..security.audit import audit
 from ..security.guard import guard
 from ..skills.base import SkillResult
 from ..skills.registry import registry
+from ..voice.audio import Clip
+from ..voice.voiceprint import Voiceprint
 from . import brain, personality
 from .memory import Memory
 
@@ -28,6 +30,16 @@ class HarmonyAgent:
         self.memory = Memory()
         self._listeners: List[Callable[[Dict[str, Any]], None]] = []
         self._lock = threading.RLock()
+
+        # Voice gate -----------------------------------------------------
+        threshold = config.get("voiceprint_threshold")
+        self.voiceprint = Voiceprint(
+            config.DATA_DIR / "voiceprint.json",
+            threshold=float(threshold) if threshold else None,
+        )
+        self._locked: bool = bool(self.voiceprint.enrolled and config.get("voice_gate", True))
+        self._last_verified: float = 0.0
+        self._last_speaker: Optional[str] = None
         self._awake = True
         self._started_at = time.time()
 
@@ -66,6 +78,48 @@ class HarmonyAgent:
         self._emit("state", {"awake": False})
         audit.record("sleep", detail="Harmony put to sleep")
 
+    # -- voice gate -------------------------------------------------------
+    @property
+    def is_locked(self) -> bool:
+        """Locked means: a voiceprint exists and the boss has not yet spoken."""
+        if not config.get("voice_gate", True):
+            return False
+        if not self.voiceprint.enrolled:
+            return False
+        return self._locked
+
+    def lock(self, reason: str = "Locked by command.") -> None:
+        self._locked = True
+        self._emit("lock", {"locked": True, "reason": reason})
+        audit.record("lock", detail=reason)
+
+    def unlock(self, score: float, source: str = "voice") -> None:
+        self._locked = False
+        self._last_verified = time.time()
+        self._last_speaker = self.voiceprint.owner_name
+        self._emit("unlock", {"locked": False, "score": round(score, 4), "source": source})
+        audit.record("unlock", detail=f"Voice verified (score {score:.3f}) via {source}")
+
+    def verify_and_unlock(self, clip: Clip) -> Dict[str, Any]:
+        """Check a recording against the voiceprint and open the gate if it matches."""
+        result = self.voiceprint.verify(clip)
+        if result.matched:
+            self.unlock(result.score)
+        else:
+            self.lock("Voice did not match the enrolled owner.")
+            audit.record("voice_rejected", detail=f"score {result.score:.3f}", ok=False)
+        return result.as_dict()
+
+    def _auto_lock_check(self) -> None:
+        """Re-lock after a stretch of silence, so an open gate does not stay open."""
+        if not self.voiceprint.enrolled or self._locked:
+            return
+        minutes = float(config.get("auto_lock_minutes", 15) or 0)
+        if minutes <= 0:
+            return
+        if time.time() - self._last_verified > minutes * 60:
+            self.lock("Auto-locked after inactivity.")
+
     def status(self) -> Dict[str, Any]:
         pending = guard.pending()
         return {
@@ -79,6 +133,9 @@ class HarmonyAgent:
                 {"skill": pending.skill, "description": pending.description}
                 if pending else None
             ),
+            "locked": self.is_locked,
+            "voiceprint": self.voiceprint.summary(),
+            "last_verified_at": self._last_verified or None,
             "skills": registry.describe(),
         }
 
@@ -91,6 +148,27 @@ class HarmonyAgent:
         self.memory.add_turn("user", text)
         audit.record("command", channel=channel, detail=text)
         self._emit("user", {"text": text, "channel": channel})
+
+        self._auto_lock_check()
+
+        # The voice gate sits above everything except the lock command itself.
+        lowered = text.lower().strip().rstrip(".!")
+
+        if lowered in {"lock", "lock yourself", "lock up", "harmony lock",
+                       "lock down", "lockdown"}:
+            if not self.voiceprint.enrolled:
+                return self._reply(text, "", channel,
+                                   "There's no voiceprint enrolled yet, so there's nothing to lock against.")
+            self.lock("Locked by voice command.")
+            return self._reply(text, "", channel,
+                               "Locked. Only your voice opens me again.")
+
+        if self.is_locked:
+            audit.record("locked_refusal", channel=channel, detail=text, ok=False)
+            return self._reply(
+                text, "", channel,
+                "I'm locked. I only open for your voice, Boss — say something and I'll check."
+            )
 
         if not self._awake:
             return self._reply(text, "", channel, "I'm asleep, Boss. Wake me first.")

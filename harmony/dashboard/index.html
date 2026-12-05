@@ -2,7 +2,12 @@
 <html lang="en">
 <head>
 <meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#0b0d10" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="Harmony" />
+<link rel="manifest" href="/static/manifest.json" />
 <title>Harmony — Personal AI</title>
 <link rel="stylesheet" href="/static/styles.css" />
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>◈</text></svg>" />
@@ -34,6 +39,12 @@
       <button class="nav-item" data-view="memory">
         <span class="ico">◍</span> Memory
       </button>
+      <button class="nav-item" data-view="voice">
+        <span class="ico">◎</span> Voice
+      </button>
+      <button class="nav-item" data-view="phone">
+        <span class="ico">▤</span> Phone
+      </button>
       <button class="nav-item" data-view="audit">
         <span class="ico">≡</span> Audit
       </button>
@@ -58,6 +69,7 @@
       </div>
       <div class="pill-group">
         <span class="pill" id="pillVoice">Voice only</span>
+        <span class="pill lock" id="pillLock">Locked</span>
         <span class="pill" id="pillTrust">Trust off</span>
         <span class="pill" id="pillAwake">Awake</span>
       </div>
@@ -92,6 +104,109 @@
             <div class="voice-hint" id="voiceHint">Harmony listens for your voice only</div>
           </div>
           <button class="btn ghost small" id="btnAwake">Sleep</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Phone access -->
+    <section class="view" id="view-phone">
+      <div class="panel-head">
+        <h2>Use Harmony on your phone</h2>
+        <p class="sub">Harmony already runs on this Mac. Open her address on your phone, once, and she is with you everywhere in the house.</p>
+      </div>
+
+      <div class="phone-grid">
+        <div class="card qr-card">
+          <h3>Scan to open</h3>
+          <div class="qr-wrap"><img id="qrImage" alt="QR code for Harmony on your phone" /></div>
+          <div class="url-row">
+            <code id="lanUrl">—</code>
+            <button class="btn ghost small" id="btnCopyUrl">Copy</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>First time on the phone</h3>
+          <ol class="steps">
+            <li>Connect the phone to the same Wi-Fi as this Mac.</li>
+            <li>Scan the code, or type the address above.</li>
+            <li>The browser will warn about the certificate. Choose <b>Advanced</b> then <b>Proceed</b>.</li>
+            <li>Allow the microphone when asked.</li>
+            <li>Add Harmony to your home screen so she opens like an app.</li>
+          </ol>
+
+          <div class="enrol-actions wrap" style="margin-top:18px">
+            <a class="btn ghost small" id="btnCert" href="/api/access/certificate">Install certificate</a>
+            <button class="btn ghost small" id="btnRefreshAccess">Refresh address</button>
+          </div>
+          <p class="hint" style="margin-top:12px">On iPhone, installing the certificate once stops the warning appearing every time.</p>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>How this works</h3>
+        <p class="hint">Your Mac runs Harmony and your phone is just a remote screen. Everything Harmony does — searching, downloading, running commands — still happens on the Mac, and your voiceprint stays on the Mac too. Nothing is uploaded anywhere.</p>
+      </div>
+    </section>
+
+    <!-- Voice gate -->
+    <section class="view" id="view-voice">
+      <div class="panel-head">
+        <h2>Voice Gate</h2>
+        <p class="sub">Harmony opens for one voice: yours. Enrol it once, then nobody else can command her.</p>
+      </div>
+
+      <div class="gate-card" id="gateCard">
+        <div class="gate-status">
+          <span class="gate-icon" id="gateIcon">◎</span>
+          <div>
+            <div class="gate-title" id="gateTitle">Checking voiceprint…</div>
+            <div class="gate-sub" id="gateSub">—</div>
+          </div>
+        </div>
+        <div class="gate-meter">
+          <div class="meter-row"><span>Engine</span><b id="gateEngine">—</b></div>
+          <div class="meter-row"><span>Samples stored</span><b id="gateSamples">0</b></div>
+          <div class="meter-row"><span>Threshold</span><b id="gateThreshold">0.80</b></div>
+          <div class="meter-row"><span>Last verified</span><b id="gateLast">Never</b></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Enrol your voice</h3>
+        <p class="hint">Record three short samples. Say a normal sentence each time, like “Harmony, this is Abdullah.”</p>
+        <div class="enrol-actions">
+          <button class="btn primary" id="btnEnroll">Record sample</button>
+          <span class="enrol-count" id="enrolCount"></span>
+        </div>
+        <div class="enrol-progress"><div class="enrol-bar" id="enrolBar"></div></div>
+      </div>
+
+      <div class="card">
+        <h3>Test the gate</h3>
+        <p class="hint">Record a phrase. Harmony will tell you whether it recognises you.</p>
+        <div class="enrol-actions">
+          <button class="btn ghost" id="btnTestVoice">Test my voice</button>
+          <span class="enrol-count" id="testResult"></span>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Controls</h3>
+        <div class="enrol-actions wrap">
+          <button class="btn ghost" id="btnLockNow">Lock now</button>
+          <button class="btn ghost" id="btnUnlockNow">Unlock (logs it)</button>
+          <button class="btn danger" id="btnResetVoice">Forget my voice</button>
+        </div>
+        <label style="margin-top:18px">Strictness <span class="hint" id="threshVal">0.80</span></label>
+        <input id="sThreshold" type="range" min="0.6" max="0.98" step="0.01" />
+        <p class="hint" style="margin-top:8px">Higher is stricter. Below 0.75 Harmony may accept similar voices.</p>
+        <label class="toggle" style="margin-top:14px"><input type="checkbox" id="sVoiceGate" /><span></span> Require my voice to unlock</label>
+        <label style="margin-top:14px">Auto-lock after <span class="hint" id="autoLockVal">15</span> minutes</label>
+        <input id="sAutoLock" type="range" min="0" max="60" step="1" />
+        <div class="enrol-actions" style="margin-top:14px">
+          <button class="btn primary" id="btnSaveVoice">Save voice settings</button>
+          <button class="btn ghost" id="btnFetchModel">Download speaker model</button>
         </div>
       </div>
     </section>

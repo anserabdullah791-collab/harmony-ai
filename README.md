@@ -44,6 +44,34 @@ issuing commands — unless you turn off `voice_only` in settings.
 
 ---
 
+## She opens for one voice
+
+Harmony can learn your voice and refuse everyone else.
+
+Enrolment stores a few embeddings of your voice. After that, every spoken
+command is checked before Harmony acts:
+
+| Speaker | Similarity |
+|---|---|
+| Abdullah (same person) | ~0.98 |
+| A different male voice | 0.42 – 0.64 |
+| A female voice | ~0.41 |
+
+The default threshold is **0.80**, which sits in the empty gap between the two
+groups. Say the wrong thing to Harmony and she answers:
+
+> I heard someone, but that voice isn't yours. I'm staying locked.
+
+She re-locks herself after 15 minutes of silence, and you can lock her by voice
+any time — just say **"lock"**.
+
+The voiceprint never leaves the Mac. It lives in `harmony/data/voiceprint.json`
+with `0600` permissions.
+
+**To enrol:** open the dashboard → **Voice** → *Record sample* three times.
+
+---
+
 ## Quick start (MacBook)
 
 ```bash
@@ -53,9 +81,35 @@ cd harmony-ai
 ./run.sh
 ```
 
-Then open **http://localhost:8420** in Chrome or Safari.
+`install.sh` fetches the 26 MB speaker model and creates a TLS certificate.
+`run.sh` prints two addresses:
 
-Grant microphone permission when the browser asks.
+```
+This Mac     https://localhost:8420
+Your phone   https://192.168.1.24:8420
+```
+
+---
+
+## Using Harmony on your phone
+
+Harmony runs on the Mac. The phone is just a remote screen — everything she
+does still happens on the Mac, and the voiceprint stays there.
+
+1. Connect the phone to the same Wi-Fi as the Mac.
+2. Start Harmony with `./run.sh`. It prints the phone address.
+3. Open that address on the phone, or scan the QR code in the dashboard under
+   **Phone**.
+4. The browser warns about the certificate — choose **Advanced**, then
+   **Proceed**. This is Harmony's own certificate, created on your Mac.
+5. Allow the microphone.
+6. Add Harmony to your home screen. She then opens full-screen like an app.
+
+**Why the warning?** Mobile browsers only allow microphone access over HTTPS.
+Harmony generates its own certificate so the microphone works without sending
+anything to a third party. On iPhone you can install the certificate once from
+**Phone → Install certificate** and trust it in Settings → General → About →
+Certificate Trust Settings; after that the warning stops.
 
 ---
 
@@ -93,18 +147,26 @@ The dashboard at `http://localhost:8420` gives you:
 ## Architecture
 
 ```
-Browser (voice + dashboard)
-        |  WebSocket
+Phone / Mac browser  (voice + dashboard)
+        |  HTTPS + WebSocket
         v
-FastAPI server  -->  Agent core  -->  Skills
+FastAPI server  -->  Voice gate  -->  Agent core  -->  Skills
+        |                 |                 |
+        |                 |                 +-- personality.py  (who Harmony is)
+        |                 |                 +-- brain.py        (intent -> action)
+        |                 |                 +-- memory.py       (conversation + facts)
         |                 |
-        |                 +-- personality.py   (who Harmony is)
-        |                 +-- brain.py         (intent -> action)
-        |                 +-- memory.py        (conversation + facts)
+        |                 +-- voice/fbank.py       (log-mel features)
+        |                 +-- voice/encoder.py     (WeSpeaker ONNX, 256-d)
+        |                 +-- voice/voiceprint.py  (enrol + verify)
         |
+        +-- server/network.py   (LAN address, TLS certificate, QR)
         +-- security/guard.py   (permissions, confirmation, allowlists)
         +-- security/audit.py   (append-only log)
 ```
+
+A spoken command travels: microphone → WAV → speaker embedding → compare with
+the enrolled voiceprint → only then does the transcript reach the agent.
 
 ---
 

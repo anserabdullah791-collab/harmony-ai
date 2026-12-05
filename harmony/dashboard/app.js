@@ -17,7 +17,107 @@
     ws: null,
     reconnectTimer: null,
     voices: [],
+    recorder: null,
+    locked: false,
+    gate: null,
   };
+
+  /* ── WAV recorder ────────────────────────────────────────
+     Harmony must hear the actual audio to verify who is speaking,
+     so every command is captured as 16-bit PCM WAV and posted with
+     its transcript. Encoding here keeps the server dependency-free. */
+
+  class WavRecorder {
+    constructor() {
+      this.ctx = null;
+      this.stream = null;
+      this.source = null;
+      this.processor = null;
+      this.chunks = [];
+      this.recording = false;
+    }
+
+    async start() {
+      if (this.recording) return;
+      this.stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          channelCount: 1,
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        },
+      });
+      this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+      this.source = this.ctx.createMediaStreamSource(this.stream);
+      this.processor = this.ctx.createScriptProcessor(4096, 1, 1);
+      this.chunks = [];
+
+      this.processor.onaudioprocess = (e) => {
+        if (!this.recording) return;
+        this.chunks.push(new Float32Array(e.inputBuffer.getChannelData(0)));
+      };
+
+      this.source.connect(this.processor);
+      this.processor.connect(this.ctx.destination);
+      this.recording = true;
+    }
+
+    async stop() {
+      if (!this.recording) return null;
+      this.recording = false;
+
+      try { this.processor.disconnect(); } catch (_) {}
+      try { this.source.disconnect(); } catch (_) {}
+      try { this.stream.getTracks().forEach((t) => t.stop()); } catch (_) {}
+
+      const rate = this.ctx ? this.ctx.sampleRate : 48000;
+      try { await this.ctx.close(); } catch (_) {}
+
+      const blob = this.encodeWav(this.chunks, rate);
+      this.chunks = [];
+      this.ctx = null;
+      return blob;
+    }
+
+    encodeWav(chunks, sampleRate) {
+      let total = 0;
+      for (const c of chunks) total += c.length;
+      if (total === 0) return null;
+
+      const pcm = new Int16Array(total);
+      let offset = 0;
+      for (const c of chunks) {
+        for (let i = 0; i < c.length; i++) {
+          let v = Math.max(-1, Math.min(1, c[i]));
+          pcm[offset++] = v < 0 ? v * 0x8000 : v * 0x7fff;
+        }
+      }
+
+      const buffer = new ArrayBuffer(44 + pcm.length * 2);
+      const view = new DataView(buffer);
+
+      const writeStr = (pos, str) => {
+        for (let i = 0; i < str.length; i++) view.setUint8(pos + i, str.charCodeAt(i));
+      };
+
+      writeStr(0, "RIFF");
+      view.setUint32(4, 36 + pcm.length * 2, true);
+      writeStr(8, "WAVE");
+      writeStr(12, "fmt ");
+      view.setUint32(16, 16, true);
+      view.setUint16(20, 1, true);              // PCM
+      view.setUint16(22, 1, true);              // mono
+      view.setUint32(24, sampleRate, true);
+      view.setUint32(28, sampleRate * 2, true); // byte rate
+      view.setUint16(32, 2, true);              // block align
+      view.setUint16(34, 16, true);             // bits
+      writeStr(36, "data");
+      view.setUint32(40, pcm.length * 2, true);
+
+      new Int16Array(buffer, 44).set(pcm);
+      return new Blob([buffer], { type: "audio/wav" });
+    }
+  }
 
   // ── Utilities ──────────────────────────────────────────
   function toast(text, ms = 2400) {
@@ -115,26 +215,41 @@
   }
 
   // ── Command dispatch ───────────────────────────────────
-  async function sendCommand(text) {
+  async function sendCommand(text, audioBlob = null) {
     if (!text || !text.trim()) return;
 
     addUser(text.trim());
-    setVoiceState("Thinking…");
+    setVoiceState("Checking your voice…");
 
     try {
-      const result = await api("/api/command", {
-        method: "POST",
-        body: JSON.stringify({ text: text.trim(), channel: "voice" }),
-      });
+      let result;
+
+      if (audioBlob) {
+        // The real path: Harmony verifies the speaker before acting.
+        const form = new FormData();
+        form.append("audio", audioBlob, "command.wav");
+        form.append("text", text.trim());
+        result = await api("/api/voice/command", { method: "POST", body: form });
+      } else {
+        result = await api("/api/command", {
+          method: "POST",
+          body: JSON.stringify({ text: text.trim(), channel: "voice" }),
+        });
+      }
+
+      if (result.voice) applyGate(result.voice, result.locked);
+
+      if (result.blocked) {
+        addMessage("error", result.spoken);
+        if (result.spoken) speakInBrowser(result.spoken);
+        setVoiceState("Locked — that wasn't your voice");
+        return;
+      }
 
       if (result.spoken) addHarmony(result.spoken, result.skill);
 
       if (!result.os_voice_used && result.spoken) {
         speakInBrowser(result.spoken);
-      }
-
-      if (result.skill === "") {
-        // conversational reply
       }
 
       await refreshPending();
@@ -165,11 +280,12 @@
 
     let finalBuffer = "";
 
-    rec.onstart = () => {
+    rec.onstart = async () => {
       state.listening = true;
       $("btnMic").classList.add("listening");
       setVoiceState("Listening…");
       $("voiceHint").textContent = "Speak now — I'm with you";
+      await startCapture();
     };
 
     rec.onresult = (event) => {
@@ -188,7 +304,7 @@
       if (finalBuffer.trim().length > 1) {
         const text = finalBuffer.trim();
         finalBuffer = "";
-        sendCommand(text);
+        deliverSpoken(text);
       }
     };
 
@@ -213,6 +329,7 @@
           rec.start();
         } catch (_) {}
       } else {
+        stopCapture();
         $("btnMic").classList.remove("listening");
         setVoiceState("Tap the mic to start listening");
         $("voiceHint").textContent = "Harmony listens for your voice only";
@@ -220,6 +337,106 @@
     };
 
     return rec;
+  }
+
+  // ── Voice capture ──────────────────────────────────────
+  async function startCapture() {
+    if (state.recorder && state.recorder.recording) return;
+    try {
+      state.recorder = new WavRecorder();
+      await state.recorder.start();
+    } catch (err) {
+      addSystem("Microphone unavailable — Harmony cannot verify your voice.");
+      state.recorder = null;
+    }
+  }
+
+  async function stopCapture() {
+    if (!state.recorder) return null;
+    const blob = await state.recorder.stop();
+    state.recorder = null;
+    return blob;
+  }
+
+  async function deliverSpoken(text) {
+    const blob = await stopCapture();
+    await sendCommand(text, blob);
+    if (state.listening) startCapture();
+  }
+
+  // ── Gate rendering ─────────────────────────────────────
+  function applyGate(voice, locked) {
+    if (locked !== undefined) {
+      state.locked = !!locked;
+      const pill = $("pillLock");
+      pill.textContent = state.locked ? "Locked" : "Unlocked";
+      pill.className = "pill lock" + (state.locked ? "" : " open");
+    }
+
+    if (voice && voice.score !== undefined) {
+      const card = $("gateCard");
+      if (card) {
+        card.classList.toggle("locked", !!state.locked);
+        card.classList.toggle("unlocked", !state.locked);
+      }
+      const icon = $("gateIcon");
+      if (icon) icon.textContent = state.locked ? "▣" : "◉";
+      const title = $("gateTitle");
+      if (title) title.textContent = state.locked ? "Locked" : "Unlocked";
+      const sub = $("gateSub");
+      if (sub) {
+        sub.textContent = voice.matched
+          ? `Recognised you — match ${(voice.score * 100).toFixed(1)}%`
+          : `Voice rejected — best match ${(voice.score * 100).toFixed(1)}%, needs ${(voice.threshold * 100).toFixed(0)}%`;
+      }
+    }
+  }
+
+  async function loadVoice() {
+    try {
+      const data = await api("/api/voice");
+      state.locked = !!data.locked;
+      state.gate = data.voiceprint;
+
+      const vp = data.voiceprint;
+      const card = $("gateCard");
+      if (card) {
+        card.classList.toggle("locked", state.locked);
+        card.classList.toggle("unlocked", !state.locked && vp.enrolled);
+      }
+      $("gateIcon").textContent = state.locked ? "▣" : (vp.enrolled ? "◉" : "◎");
+      $("gateTitle").textContent = vp.enrolled
+        ? (state.locked ? "Locked" : "Unlocked")
+        : "No voiceprint yet";
+      $("gateSub").textContent = vp.enrolled
+        ? `Enrolled from ${vp.samples} sample${vp.samples === 1 ? "" : "s"}. Only your voice opens Harmony.`
+        : "Record a few samples so Harmony learns your voice.";
+
+      $("gateEngine").textContent = vp.engine === "wespeaker" ? "WeSpeaker (accurate)" : "Built-in (basic)";
+      $("gateSamples").textContent = `${vp.samples}${vp.enrolled ? "" : ` / ${vp.needed} more`}`;
+      $("gateThreshold").textContent = vp.threshold.toFixed(2);
+      $("gateLast").textContent = data.last_verified_at
+        ? new Date(data.last_verified_at * 1000).toLocaleTimeString()
+        : "Never";
+
+      const pill = $("pillLock");
+      pill.textContent = state.locked ? "Locked" : (vp.enrolled ? "Unlocked" : "No voiceprint");
+      pill.className = "pill lock" + (state.locked ? "" : " open");
+
+      const pct = Math.min(100, (vp.samples / 3) * 100);
+      $("enrolBar").style.width = pct + "%";
+      $("enrolCount").textContent = vp.enrolled
+        ? `${vp.samples} samples stored`
+        : `${vp.samples} of 2 minimum`;
+
+      $("sThreshold").value = vp.threshold;
+      $("threshVal").textContent = vp.threshold.toFixed(2);
+      $("sVoiceGate").checked = !!data.voice_gate;
+      $("sAutoLock").value = data.auto_lock_minutes ?? 15;
+      $("autoLockVal").textContent = data.auto_lock_minutes ?? 15;
+    } catch (err) {
+      addSystem(`Could not read voice settings: ${err.message}`);
+    }
   }
 
   function setVoiceState(text) {
@@ -303,6 +520,13 @@
   }
 
   // ── Status pills ───────────────────────────────────────
+  async function refreshStatus() {
+    try {
+      const status = await api("/api/status");
+      applyStatus(status);
+    } catch (_) {}
+  }
+
   function applyStatus(status) {
     if (status) {
       state.awake = status.awake !== undefined ? status.awake : state.awake;
@@ -321,6 +545,14 @@
     const trustPill = $("pillTrust");
     trustPill.textContent = state.trust ? "Trust on" : "Trust off";
     trustPill.className = "pill " + (state.trust ? "hot" : "");
+
+    if (status && status.locked !== undefined) {
+      state.locked = !!status.locked;
+      const lockPill = $("pillLock");
+      const enrolled = status.voiceprint && status.voiceprint.enrolled;
+      lockPill.textContent = state.locked ? "Locked" : (enrolled ? "Unlocked" : "No voiceprint");
+      lockPill.className = "pill lock" + (state.locked ? "" : " open");
+    }
 
     $("btnAwake").textContent = state.awake ? "Sleep" : "Wake";
   }
@@ -622,6 +854,9 @@
 
   // ── View switching ─────────────────────────────────────
   function switchView(name) {
+    if (window.location.hash.slice(1) !== name) {
+      history.replaceState(null, "", "#" + name);
+    }
     document.querySelectorAll(".nav-item").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.view === name);
     });
@@ -629,6 +864,8 @@
       view.classList.toggle("active", view.id === `view-${name}`);
     });
 
+    if (name === "voice") loadVoice().catch(() => {});
+    if (name === "phone") loadAccess().catch(() => {});
     if (name === "settings") loadSettings().catch(() => {});
     if (name === "skills") loadSkills().catch(() => {});
     if (name === "memory") loadMemory().catch(() => {});
@@ -658,6 +895,202 @@
     $("btnClearTurns").addEventListener("click", clearTurns);
     $("btnRefreshAudit").addEventListener("click", () => loadAudit().catch(() => {}));
     $("btnClearAudit").addEventListener("click", clearAudit);
+
+    // Voice gate
+    $("btnEnroll").addEventListener("click", enrollSample);
+    $("btnTestVoice").addEventListener("click", testVoice);
+    $("btnLockNow").addEventListener("click", () => lockNow(true));
+    $("btnUnlockNow").addEventListener("click", () => lockNow(false));
+    $("btnResetVoice").addEventListener("click", resetVoice);
+    $("btnSaveVoice").addEventListener("click", saveVoiceSettings);
+    $("btnFetchModel").addEventListener("click", fetchModel);
+
+    $("sThreshold").addEventListener("input", (e) => {
+      $("threshVal").textContent = Number(e.target.value).toFixed(2);
+    });
+    $("sAutoLock").addEventListener("input", (e) => {
+      $("autoLockVal").textContent = e.target.value;
+    });
+
+    // Phone access
+    $("btnCopyUrl").addEventListener("click", copyLanUrl);
+    $("btnRefreshAccess").addEventListener("click", loadAccess);
+  }
+
+  // ── Phone access ───────────────────────────────────────
+  async function loadAccess() {
+    try {
+      const info = await api("/api/access");
+
+      const urlEl = $("lanUrl");
+      const qrEl = $("qrImage");
+
+      if (info.lan_url) {
+        urlEl.textContent = info.lan_url;
+        if (info.qr_svg) {
+          qrEl.src = info.qr_svg;
+          qrEl.style.display = "block";
+        } else {
+          qrEl.style.display = "none";
+        }
+      } else {
+        urlEl.textContent = "Connect this Mac to Wi-Fi first";
+        qrEl.style.display = "none";
+      }
+
+      const certBtn = $("btnCert");
+      certBtn.style.display = info.cert_path ? "inline-flex" : "none";
+
+      if (!info.https) {
+        addSystem("HTTPS is off, so phone microphones will be blocked.");
+      }
+    } catch (err) {
+      addSystem(`Could not read phone settings: ${err.message}`);
+    }
+  }
+
+  async function copyLanUrl() {
+    const text = $("lanUrl").textContent;
+    if (!text || text === "—") return;
+    try {
+      await navigator.clipboard.writeText(text);
+      toast("Address copied");
+    } catch (_) {
+      toast("Copy failed — select the address manually");
+    }
+  }
+
+  // ── Voice gate actions ─────────────────────────────────
+  async function enrollSample() {
+    const btn = $("btnEnroll");
+    btn.disabled = true;
+    btn.classList.add("recording");
+    btn.textContent = "Recording 4s…";
+    $("enrolCount").textContent = "Speak naturally — “Harmony, this is Abdullah.”";
+
+    const rec = new WavRecorder();
+    try {
+      await rec.start();
+      await new Promise((r) => setTimeout(r, 4000));
+      const blob = await rec.stop();
+
+      if (!blob) throw new Error("Nothing was recorded.");
+
+      const form = new FormData();
+      form.append("audio", blob, "enroll.wav");
+      const res = await api("/api/voice/enroll", { method: "POST", body: form });
+
+      toast(res.message, 3200);
+      addSystem(res.message);
+      await loadVoice();
+      await refreshStatus();
+    } catch (err) {
+      toast(`Enrolment failed: ${err.message}`, 3600);
+      addMessage("error", `Enrolment failed: ${err.message}`);
+    } finally {
+      btn.disabled = false;
+      btn.classList.remove("recording");
+      btn.textContent = "Record sample";
+    }
+  }
+
+  async function testVoice() {
+    const btn = $("btnTestVoice");
+    btn.disabled = true;
+    btn.classList.add("recording");
+    btn.textContent = "Listening 3s…";
+
+    const rec = new WavRecorder();
+    try {
+      await rec.start();
+      await new Promise((r) => setTimeout(r, 3000));
+      const blob = await rec.stop();
+
+      const form = new FormData();
+      form.append("audio", blob, "test.wav");
+      const res = await api("/api/voice/verify", { method: "POST", body: form });
+
+      const pct = (res.score * 100).toFixed(1);
+      const need = (res.threshold * 100).toFixed(0);
+      $("testResult").textContent = res.matched
+        ? `Recognised you — ${pct}% match`
+        : `Not you — ${pct}% match, needs ${need}%`;
+      applyGate(res, res.locked);
+      toast(res.matched ? `Voice recognised (${pct}%)` : `Voice rejected (${pct}%)`, 3000);
+      await refreshStatus();
+    } catch (err) {
+      toast(`Test failed: ${err.message}`, 3200);
+    } finally {
+      btn.disabled = false;
+      btn.classList.remove("recording");
+      btn.textContent = "Test my voice";
+    }
+  }
+
+  async function lockNow(lock) {
+    try {
+      const res = await api(lock ? "/api/lock" : "/api/unlock", {
+        method: "POST",
+        body: JSON.stringify({ reason: "Locked from the dashboard." }),
+      });
+      applyGate(null, res.locked);
+      await loadVoice();
+      await refreshStatus();
+      toast(lock ? "Harmony is locked" : "Harmony is unlocked (logged)");
+    } catch (err) {
+      toast(`Could not change lock: ${err.message}`);
+    }
+  }
+
+  async function resetVoice() {
+    if (!confirm("Forget your enrolled voice? Harmony will open to any voice until you enrol again.")) return;
+    try {
+      const res = await api("/api/voice", { method: "DELETE" });
+      toast(res.message, 3200);
+      await loadVoice();
+      await refreshStatus();
+    } catch (err) {
+      toast(`Could not reset: ${err.message}`);
+    }
+  }
+
+  async function saveVoiceSettings() {
+    try {
+      const threshold = Number($("sThreshold").value);
+      await api("/api/voice/threshold", {
+        method: "PUT",
+        body: JSON.stringify({ threshold }),
+      });
+      await api("/api/settings", {
+        method: "PUT",
+        body: JSON.stringify({
+          updates: {
+            voice_gate: $("sVoiceGate").checked,
+            auto_lock_minutes: Number($("sAutoLock").value),
+          },
+        }),
+      });
+      toast("Voice settings saved");
+      await loadVoice();
+    } catch (err) {
+      toast(`Could not save: ${err.message}`);
+    }
+  }
+
+  async function fetchModel() {
+    const btn = $("btnFetchModel");
+    btn.disabled = true;
+    btn.textContent = "Downloading…";
+    try {
+      const res = await api("/api/voice/model", { method: "POST" });
+      toast(res.message, 3600);
+      await loadVoice();
+    } catch (err) {
+      toast(`Download failed: ${err.message}`, 3600);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "Download speaker model";
+    }
   }
 
   async function boot() {
@@ -670,7 +1103,17 @@
       applyStatus(status);
     } catch (_) {}
 
-    addSystem("Harmony is ready. Tap the mic and speak.");
+    await loadVoice().catch(() => {});
+    await loadAccess().catch(() => {});
+
+    const startView = window.location.hash.slice(1);
+    if (startView) switchView(startView);
+
+    if (state.locked) {
+      addSystem("Harmony is locked to your voice. Say anything and she will check it is you.");
+    } else {
+      addSystem("Harmony is ready. Tap the mic and speak.");
+    }
     setInterval(() => refreshPending().catch(() => {}), 4000);
   }
 

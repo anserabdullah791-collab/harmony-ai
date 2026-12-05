@@ -45,6 +45,22 @@ python -m pip install --quiet --upgrade pip
 python -m pip install --quiet -r requirements.txt
 ok "Dependencies installed"
 
+# ── Voice model ───────────────────────────────────────────
+say "Fetching Harmony's voice model (26 MB, one time)"
+python -m harmony.voice.download_model || warn "Model skipped — Harmony will use her lighter built-in voice engine"
+
+# ── TLS for phone access ──────────────────────────────────
+say "Creating a certificate so your phone can use the microphone"
+python3 - <<'PYCERT'
+from harmony.server import network
+if network.ensure_certificate():
+    info = network.access_info()
+    print(f"  Phone address   : {info['lan_url'] or 'connect to Wi-Fi'}")
+else:
+    print("  Could not create a certificate. Phone microphone will be blocked.")
+PYCERT
+ok "Certificate ready"
+
 # ── Config ────────────────────────────────────────────────
 if [ ! -f ".env" ]; then
   cp .env.example .env
@@ -101,5 +117,6 @@ echo ""
 ok "Installation complete"
 echo ""
 echo "  Start Harmony:   ./run.sh"
-echo "  Open dashboard:  http://localhost:8420"
+echo "  On this Mac:     https://localhost:8420"
+echo "  On your phone:   open the address Harmony prints at startup"
 echo ""

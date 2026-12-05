@@ -10,7 +10,7 @@ from __future__ import annotations
 import os
 from typing import Any, Dict, List
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel, Field
 
 from .. import config
@@ -19,7 +19,10 @@ from ..core.agent import agent
 from ..security.audit import audit
 from ..security.guard import guard
 from ..skills.registry import registry
+from ..server import network
 from ..voice import speaker
+from ..voice.audio import AudioError, decode_wav
+from ..voice.download_model import main as download_model
 from ..voice.wakeword import describe as wake_description
 
 router = APIRouter(prefix="/api")
@@ -40,6 +43,14 @@ class SettingsPayload(BaseModel):
 
 class PendingAction(BaseModel):
     approve: bool
+
+
+class ThresholdPayload(BaseModel):
+    threshold: float = Field(..., ge=0.5, le=0.99)
+
+
+class LockPayload(BaseModel):
+    reason: str = "Locked from the dashboard."
 
 
 # ---------------------------------------------------------------------------
@@ -257,3 +268,200 @@ def get_identity() -> Dict[str, Any]:
         "capabilities": personality.capabilities(),
         "voice_only": config.get("voice_only"),
     }
+
+
+# ---------------------------------------------------------------------------
+# Voice gate
+#
+# Harmony opens for one voice. These routes enrol that voice, check it, and
+# hand the transcript to the agent only after the speaker has been confirmed.
+# ---------------------------------------------------------------------------
+
+@router.get("/voice")
+def get_voice() -> Dict[str, Any]:
+    """Everything the dashboard needs to render the voice gate panel."""
+    return {
+        "voiceprint": agent.voiceprint.summary(),
+        "locked": agent.is_locked,
+        "voice_gate": bool(config.get("voice_gate", True)),
+        "auto_lock_minutes": config.get("auto_lock_minutes"),
+        "last_verified_at": agent._last_verified or None,
+    }
+
+
+@router.post("/voice/enroll")
+async def enroll_voice(audio: UploadFile = File(...)) -> Dict[str, Any]:
+    """Add one enrolment sample of the boss's voice."""
+    raw = await audio.read()
+    try:
+        clip = decode_wav(raw)
+        summary = agent.voiceprint.add_sample(clip)
+    except (AudioError, ValueError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    audit.record("voice_enrolled", detail=f"{summary['samples']} samples stored")
+
+    # A fresh profile means the gate should now be closed until he speaks.
+    if summary["enrolled"] and config.get("voice_gate", True):
+        agent.lock("Voiceprint updated — gate closed until the boss speaks.")
+
+    return {
+        "ok": True,
+        "message": (
+            f"Sample {summary['samples']} stored. "
+            + ("Voiceprint complete — Harmony is now locked to your voice."
+               if summary["enrolled"] else
+               f"{summary['needed']} more sample(s) needed.")
+        ),
+        "voiceprint": summary,
+        "locked": agent.is_locked,
+    }
+
+
+@router.delete("/voice")
+def reset_voice() -> Dict[str, Any]:
+    """Forget the enrolled voice entirely."""
+    agent.voiceprint.reset()
+    agent.unlock(1.0, source="reset")
+    audit.record("voiceprint_reset", detail="Voiceprint cleared")
+    return {"ok": True, "message": "Voiceprint cleared. Harmony is open to any voice until you enrol again."}
+
+
+@router.put("/voice/threshold")
+def set_voice_threshold(payload: ThresholdPayload) -> Dict[str, Any]:
+    """Tune how strict the voice check is."""
+    try:
+        value = agent.voiceprint.set_threshold(payload.threshold)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    config.save_config({"voiceprint_threshold": value})
+    return {"ok": True, "threshold": value}
+
+
+@router.post("/voice/model")
+def fetch_voice_model() -> Dict[str, Any]:
+    """Download the speaker-embedding model if it is missing."""
+    code = download_model()
+    return {
+        "ok": code == 0,
+        "engine": agent.voiceprint.encoder.engine,
+        "message": "Speaker model ready." if code == 0 else "Download failed — still using the built-in engine.",
+    }
+
+
+@router.post("/voice/verify")
+async def verify_voice(audio: UploadFile = File(...)) -> Dict[str, Any]:
+    """Check a recording against the voiceprint and open the gate on a match."""
+    raw = await audio.read()
+    try:
+        clip = decode_wav(raw)
+    except AudioError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    result = agent.verify_and_unlock(clip)
+    return {"ok": result["matched"], **result, "locked": agent.is_locked}
+
+
+@router.post("/voice/command")
+async def voice_command(
+    audio: UploadFile = File(...),
+    text: str = Form(""),
+) -> Dict[str, Any]:
+    """
+    The real path for a spoken command.
+
+    The browser records the utterance and transcribes it locally, then posts
+    both the audio and the transcript. Harmony checks the voice first. Only a
+    confirmed speaker gets her to act.
+    """
+    raw = await audio.read()
+    transcript = (text or "").strip()
+
+    if not transcript:
+        raise HTTPException(status_code=400, detail="No transcript was supplied with the recording.")
+
+    try:
+        clip = decode_wav(raw)
+    except AudioError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    gate = agent.voiceprint.verify(clip)
+
+    if not gate.matched:
+        agent.lock("Voice did not match the enrolled owner.")
+        audit.record("voice_rejected", detail=f"score {gate.score:.3f}", ok=False)
+        return {
+            "ok": False,
+            "blocked": True,
+            "heard": transcript,
+            "spoken": "I heard someone, but that voice isn't yours. I'm staying locked.",
+            "voice": gate.as_dict(),
+            "locked": True,
+        }
+
+    agent.unlock(gate.score)
+
+    result = agent.handle(transcript, channel="voice")
+    result["voice"] = gate.as_dict()
+    result["locked"] = agent.is_locked
+    return result
+
+
+@router.post("/lock")
+def post_lock(payload: LockPayload) -> Dict[str, Any]:
+    agent.lock(payload.reason)
+    return {"ok": True, "locked": agent.is_locked}
+
+
+@router.post("/unlock")
+def post_unlock() -> Dict[str, Any]:
+    """
+    Manual unlock from the dashboard.
+
+    Deliberately available so the boss is never locked out of his own machine,
+    but it is written to the audit log so it is never silent.
+    """
+    agent.unlock(1.0, source="dashboard")
+    return {"ok": True, "locked": agent.is_locked, "note": "Opened from the dashboard. This was logged."}
+
+
+# ---------------------------------------------------------------------------
+# Phone access
+# ---------------------------------------------------------------------------
+
+@router.get("/access")
+def get_access() -> Dict[str, Any]:
+    """Where Harmony can be reached, plus a QR code for the phone."""
+    info = network.access_info()
+    return info
+
+
+@router.post("/access/certificate")
+def refresh_certificate() -> Dict[str, Any]:
+    """Regenerate the TLS certificate so it covers the current addresses."""
+    ok = network.ensure_certificate()
+    return {
+        "ok": ok,
+        "message": "Certificate ready." if ok else "Could not create a certificate.",
+        **network.access_info(),
+    }
+
+
+@router.get("/access/certificate")
+def download_certificate() -> Any:
+    """
+    Serve the certificate itself.
+
+    Handy on iPhone: open this on the phone, install the profile, and trust it
+    in Settings so Safari stops warning about Harmony.
+    """
+    from fastapi.responses import FileResponse, JSONResponse
+
+    path = network.CERT_PATH
+    if not path.exists():
+        return JSONResponse({"error": "No certificate yet."}, status_code=404)
+    return FileResponse(
+        str(path),
+        media_type="application/x-x509-ca-cert",
+        filename="harmony-cert.crt",
+    )
