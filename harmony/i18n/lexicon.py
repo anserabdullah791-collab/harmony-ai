@@ -36,6 +36,69 @@ def base(code: Optional[str]) -> str:
 # ─────────────────────────────────────────────────────────────────────────────
 
 PATTERNS: Dict[str, Dict[str, List[str]]] = {
+    "camera": {
+        "en": [r"\btake (a|the) (photo|picture|pic|shot|selfie)\b",
+               r"\buse the camera\b", r"\bcamera\b",
+               r"\blook at (this|that|what)\b", r"\bwhat do you see\b",
+               r"\bwhat can you see\b", r"\bshow me what you see\b"],
+        "ur": [r"تصویر", r"فوٹو", r"کیمرہ", r"کیمرے", r"کیا دیکھ"],
+        "hi": [r"तस्वीर", r"फोटो", r"कैमरा", r"क्या दिख"],
+        "ar": [r"خذ صورة", r"الكاميرا", r"ماذا ترى"],
+        "fa": [r"عکس بگیر", r"دوربین", r"چه میبینی"],
+        "es": [r"saca una foto", r"toma una foto", r"cámara", r"qué ves"],
+        "fr": [r"prends une photo", r"caméra", r"qu'est-ce que tu vois"],
+        "de": [r"foto machen", r"kamera", r"was siehst du"],
+        "tr": [r"fotoğraf çek", r"kamera", r"ne görüyorsun"],
+        "pa": [r"ਫੋਟੋ", r"ਕੈਮਰਾ"],
+        "bn": [r"ছবি", r"ক্যামেরা"],
+        "zh": [r"拍照", r"相机", r"你看到什么"],
+    },
+    "voice_sound": {
+        "en": [r"\bchange (your )?voice\b", r"\bswitch (your )?voice\b",
+               r"\bwhich voices\b", r"\byour (voice|sound)\b",
+               r"\buse the (aria|sage|atlas|nova|ember) voice\b"],
+        "ur": [r"آواز بدل", r"اپنی آواز", r"کون سی آوازیں"],
+        "hi": [r"आवाज़ बदल", r"तुम्हारी आवाज़"],
+        "ar": [r"غير صوتك", r"صوتك"],
+        "es": [r"cambia tu voz", r"tu voz"],
+        "fr": [r"change ta voix", r"ta voix"],
+        "de": [r"ändere deine stimme", r"deine stimme"],
+        "tr": [r"sesini değiştir", r"sesin"],
+    },
+    "language": {
+        "en": [r"\bspeak in (urdu|english|hindi|arabic|spanish|french|german|chinese|turkish|persian|punjabi|bengali)\b",
+               r"\bswitch to (urdu|english|hindi|arabic|spanish|french|german|chinese|turkish|persian|punjabi|bengali)\b",
+               r"\bwhich languages\b", r"\bchange (the )?language\b"],
+        "ur": [r"اردو میں بات", r"انگریزی میں بات", r"زبان بدل", r"کون سی زبانیں"],
+        "hi": [r"उर्दू में बात", r"अंग्रेज़ी में बात", r"भाषा बदल"],
+        "ar": [r"تحدث بالعربية", r"غير اللغة"],
+        "es": [r"habla en español", r"cambiar idioma"],
+        "fr": [r"parle en français", r"changer de langue"],
+        "de": [r"sprich deutsch", r"sprache ändern"],
+        "tr": [r"türkçe konuş", r"dili değiştir"],
+    },
+    "self_check": {
+        "en": [r"\bcheck your (own )?(code|source|self)\b", r"\byour integrity\b",
+               r"\bhave you been (changed|modified|tampered)\b"],
+        "ur": [r"اپنا کوڈ چیک", r"اپنے کوڈ"],
+        "hi": [r"अपना कोड चेक", r"अपना कोड"],
+    },
+    "security": {
+        "en": [r"\bsecurity (status|report|check)\b", r"\bare you secure\b",
+               r"\bwho tried to (get in|access)\b", r"\bfortress\b"],
+        "ur": [r"سیکیورٹی", r"حفاظت کی حالت"],
+        "hi": [r"सुरक्षा", r"सिक्योरिटी"],
+        "ar": [r"الأمان", r"الحماية"],
+    },
+    "shutdown": {
+        "en": [r"\bshut ?down\b", r"\bgo quiet\b", r"\bpower (off|down)\b",
+               r"\bturn yourself off\b"],
+        "ur": [r"بند ہو جاؤ", r"شٹ ڈاؤن", r"سو جاؤ"],
+        "hi": [r"बंद हो जाओ", r"सो जाओ"],
+        "ar": [r"أغلق نفسك", r"توقف"],
+        "es": [r"apágate", r"cierrate"],
+        "fr": [r"éteins-toi", r"arrête-toi"],
+    },
     "time": {
         "en": [r"\bwhat('s| is)? the time\b", r"\bwhat time is it\b", r"\bthe time\b"],
         "ur": [r"وقت", r"کتنے بجے", r"ٹائم"],
@@ -487,6 +550,34 @@ def matches(intent: str, text: str, language: Optional[str]) -> bool:
             except re.error:
                 continue
     return False
+
+
+_SCRIPTS = (
+    ("ur", 0x0600, 0x06FF),   # Arabic script: Urdu, Persian and Arabic
+    ("hi", 0x0900, 0x097F),   # Devanagari
+    ("bn", 0x0980, 0x09FF),   # Bengali
+    ("pa", 0x0A00, 0x0A7F),   # Gurmukhi
+    ("zh", 0x4E00, 0x9FFF),   # Han
+    ("ja", 0x3040, 0x30FF),   # Kana
+    ("ko", 0xAC00, 0xD7AF),   # Hangul
+    ("ru", 0x0400, 0x04FF),   # Cyrillic
+)
+
+
+def detect_script_language(text: str) -> Optional[str]:
+    """
+    Guess the language from the writing system alone.
+
+    This is what lets "تصویر لو" work while she is set to English. Without it
+    the boss has to switch her language before speaking it, which is exactly
+    the kind of friction that makes a voice assistant feel broken.
+    """
+    for char in (text or ""):
+        code = ord(char)
+        for lang, low, high in _SCRIPTS:
+            if low <= code <= high:
+                return lang
+    return None
 
 
 def detect_intent(text: str, language: Optional[str]) -> Optional[str]:

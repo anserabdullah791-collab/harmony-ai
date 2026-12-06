@@ -11,6 +11,8 @@ from typing import Dict, List, Optional
 
 from .. import config
 from .apps import AppsSkill
+from .camera import CameraSkill
+from .harmony import HarmonySkill
 from .atlas import AtlasSkill
 from .scholar import ScholarSkill
 from .base import Risk, Skill
@@ -34,6 +36,8 @@ class SkillRegistry:
             "atlas": AtlasSkill(),
             "scholar": ScholarSkill(),
             "apps": AppsSkill(),
+            "camera": CameraSkill(),
+            "harmony": HarmonySkill(),
         }
 
     def get(self, name: str) -> Optional[Skill]:

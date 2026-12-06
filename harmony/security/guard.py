@@ -136,6 +136,23 @@ class Guard:
             if action in safe_actions:
                 return Risk.LOW
 
+        if skill_name == "camera":
+            # "Take a photo" is not an ambiguous request, so asking "shall I?"
+            # afterwards is theatre. A clip is continuous, so that one asks.
+            action = str(args.get("action", "photo")).lower()
+            if action in {"video", "record", "clip"}:
+                return Risk.MEDIUM
+            return Risk.LOW
+
+        if skill_name == "harmony":
+            # Changing her voice or language is reversible in one word. Editing
+            # her own source is not, so that stays behind a confirmation.
+            action = str(args.get("action", "")).lower()
+            sub = str(args.get("sub", "")).lower()
+            if action == "self" and sub in {"propose", "apply", "commit", "change"}:
+                return Risk.HIGH
+            return Risk.LOW
+
         if skill_name == "apps":
             # Reading mail, a calendar or a repo list changes nothing, so it
             # should not interrupt the boss with a confirmation prompt. Sending,

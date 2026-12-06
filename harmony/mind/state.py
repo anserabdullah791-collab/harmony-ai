@@ -282,7 +282,8 @@ class MindState:
     def load(cls, path: Optional[Path] = None) -> "MindState":
         target = path or MIND_FILE
         if not target.exists():
-            fresh = cls(first_met=_iso(_now()), last_contact=_iso(_now()))
+            fresh = cls(first_met=_iso(_now()), last_contact=_iso(_now()),
+                        days_known=1)
             fresh.save(target)
             return fresh
         try:

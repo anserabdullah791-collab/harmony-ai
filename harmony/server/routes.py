@@ -24,6 +24,7 @@ from ..connections import oauth as connections_oauth
 from ..mind import get as get_mind
 from ..connections import providers as connection_providers
 from ..connections import service as connections
+from ..media import camera as media_camera
 from ..i18n import languages as i18n_languages
 from ..i18n import lexicon
 from ..scholar import domains as scholar_domains
@@ -311,6 +312,114 @@ class AskPayload(BaseModel):
 # --------------------------------------------------------------------------
 # Mind - her inner life, made inspectable
 # --------------------------------------------------------------------------
+
+# --------------------------------------------------------------------------
+# Camera - on his command, and nothing else
+# --------------------------------------------------------------------------
+
+@router.get("/camera/status")
+def camera_status() -> Dict[str, Any]:
+    """
+    What the camera can actually do here, plus whether it is switched on.
+    Reports the real backend rather than a hopeful yes.
+    """
+    info = media_camera.available()
+    state = media_camera.read_state()
+    return {
+        "enabled": bool(config.get("camera_enabled", True)),
+        "capturing": bool(state.get("capturing")),
+        "captures": int(state.get("captures", 0)),
+        "last": state.get("last"),
+        **info,
+    }
+
+
+@router.post("/camera/enable")
+def camera_enable(payload: Dict[str, Any]) -> Dict[str, Any]:
+    """The hard off switch. When this is false no path captures anything."""
+    enabled = bool(payload.get("enabled", True))
+    config.save_config({"camera_enabled": enabled})
+    audit.record("camera_switch", detail=f"camera_enabled={enabled}")
+    return {"ok": True, "enabled": enabled}
+
+
+class CameraCapture(BaseModel):
+    kind: str = "photo"
+    seconds: float = 5.0
+    index: int = 0
+
+
+@router.post("/camera/capture")
+def camera_capture(payload: CameraCapture) -> Dict[str, Any]:
+    """
+    Capture from the machine's own camera. Dashboard-only, and logged.
+
+    The audit entry is written before the shutter opens, so a crash mid-capture
+    still leaves a record that the lens was live.
+    """
+    if not bool(config.get("camera_enabled", True)):
+        raise HTTPException(403, "The camera is switched off in settings.")
+
+    audit.record("camera_capture", detail=f"{payload.kind} requested from dashboard")
+
+    if payload.kind == "video":
+        capture = media_camera.capture_video(seconds=payload.seconds, index=payload.index)
+    else:
+        capture = media_camera.capture_photo(index=payload.index)
+
+    audit.record("camera_capture_done", detail=capture.message,
+                 ok=capture.ok, payload=capture.as_dict())
+
+    if not capture.ok:
+        return {"ok": False, "message": capture.message, "capture": capture.as_dict()}
+    return {"ok": True, "message": capture.message, "capture": capture.as_dict()}
+
+
+@router.get("/camera/gallery")
+def camera_gallery() -> Dict[str, Any]:
+    return {"captures": media_camera.list_captures(60),
+            "captures_total": int(media_camera.read_state().get("captures", 0))}
+
+
+@router.get("/camera/file/{name}")
+def camera_file(name: str):
+    """Serve one capture. Name only, resolved inside the camera folder."""
+    safe = os.path.basename(name)
+    for row in media_camera.list_captures(400):
+        if os.path.basename(row["path"]) == safe:
+            from fastapi.responses import FileResponse
+            return FileResponse(row["path"])
+    raise HTTPException(404, "No such capture.")
+
+
+@router.delete("/camera/file/{name}")
+def camera_delete(name: str) -> Dict[str, Any]:
+    ok = media_camera.delete_capture(name)
+    audit.record("camera_delete", detail=os.path.basename(name), ok=ok)
+    return {"ok": ok}
+
+
+class CameraUpload(BaseModel):
+    image: str
+    kind: str = "photo"
+
+
+@router.post("/camera/upload")
+def camera_upload(payload: CameraUpload) -> Dict[str, Any]:
+    """
+    Accept a frame the phone's browser captured with getUserMedia.
+
+    Same storage, same permissions, same logging as a local capture, so the
+    phone path is not a quieter way in.
+    """
+    if not bool(config.get("camera_enabled", True)):
+        raise HTTPException(403, "The camera is switched off in settings.")
+
+    audit.record("camera_upload", detail="frame received from browser")
+    capture = media_camera.save_upload(payload.image, payload.kind)
+    audit.record("camera_upload_done", detail=capture.message, ok=capture.ok)
+    return {"ok": capture.ok, "message": capture.message, "capture": capture.as_dict()}
+
 
 @router.get("/mind")
 def mind_snapshot() -> Dict[str, Any]:

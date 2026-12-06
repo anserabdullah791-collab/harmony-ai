@@ -112,6 +112,12 @@ _INTENT_ACTIONS: Dict[str, tuple] = {
     "sleep": ("system", {"action": "sleep"}),
     "weather": ("atlas", {"action": "weather", "place": ""}),
     "search": ("google_search", {"query": ""}),
+    "camera": ("camera", {"action": "photo"}),
+    "voice_sound": ("harmony", {"action": "voice"}),
+    "language": ("harmony", {"action": "language"}),
+    "self_check": ("harmony", {"action": "self", "sub": "status"}),
+    "security": ("harmony", {"action": "security"}),
+    "shutdown": ("harmony", {"action": "shutdown"}),
 }
 
 
@@ -132,6 +138,14 @@ def _language_intent(text: str, language: str) -> Optional[Intent]:
             reply=lexicon.reply(found, language, name=config.get("owner_name", "Boss")),
             description=f"{found} in {language}",
         )
+
+    # These need a parameter pulled out of the sentence: which voice, which
+    # language, on or off. The explicit English rules do that extraction, so an
+    # English utterance must not be answered by the plain mapping here.
+    parameterised = {"camera", "voice_sound", "language", "self_check",
+                     "security", "shutdown"}
+    if found in parameterised and text.isascii():
+        return None
 
     if found in ("remember", "forget"):
         return Intent(
@@ -169,6 +183,14 @@ def parse_rules(raw: str) -> Intent:
         spoken_intent = _language_intent(raw, language)
         if spoken_intent:
             return spoken_intent
+    else:
+        # She is in English, but he may still speak Urdu. Read the writing
+        # system and honour the command rather than pretending not to hear it.
+        inferred = lexicon.detect_script_language(raw)
+        if inferred:
+            spoken_intent = _language_intent(raw, inferred)
+            if spoken_intent:
+                return spoken_intent
 
     # --- conversational, no action -------------------------------------
     if re.match(r"^(hi|hello|hey|good\s+(morning|afternoon|evening)|salaam|salam|assalam)", lowered):
@@ -278,6 +300,19 @@ def parse_rules(raw: str) -> Intent:
     if re.search(r"\b(screenshot|screen\s+shot|capture\s+screen)\b", lowered):
         return Intent(kind="action", skill="system", args={"action": "screenshot"}, description="Taking a screenshot")
 
+    # A dashboard page is not a macOS app. Without this, "open Forge" would try
+    # to launch something called Forge from the Applications folder.
+    page_names = ("console", "voice", "mind", "atlas", "forge", "self",
+                  "fortress", "apps", "languages", "settings")
+    page_match_early = re.search(
+        r"\b(?:open|go\s+to|show)\s+(?:the\s+)?(\w[\w\s]*?)(?:\s+(?:page|tab|screen))?\s*$",
+        lowered)
+    if page_match_early and page_match_early.group(1).strip() in page_names:
+        return Intent(kind="action", skill="harmony",
+                      args={"action": "dashboard",
+                            "page": page_match_early.group(1).strip()},
+                      description=f"Opening {page_match_early.group(1).strip().title()}")
+
     open_match = re.search(r"\bopen\s+(\w[\w\s]*)$", lowered)
     if open_match:
         return Intent(
@@ -321,6 +356,122 @@ def parse_rules(raw: str) -> Intent:
                     args={"url": url},
                     description=f"Reading {url}",
                 )
+
+    # --- camera: her eyes, only on command -------------------------------
+    # These come before the generic search rule so "what do you see" is not
+    # answered with a web lookup.
+    camera_switch = (
+        re.search(r"\b(turn|switch)\s+(the\s+)?camera\s+(off|on)\b", lowered)
+        or re.search(r"\b(turn|switch)\s+(off|on)\s+(the\s+)?camera\b", lowered)
+        or re.search(r"\bcamera\s+(off|on)\b", lowered)
+    )
+    if camera_switch:
+        state = "off" if re.search(r"\boff\b", lowered) else "on"
+        return Intent(kind="action", skill="harmony",
+                      args={"action": "settings", "key": "camera_enabled",
+                            "value": False if state == "off" else True},
+                      description=f"Turning the camera {state}")
+
+    if re.search(r"\b(record|take|make)\s+(a\s+)?(video|clip|recording)\b", lowered):
+        seconds = 5.0
+        match = re.search(r"(\d+(?:\.\d+)?)\s*(second|sec|minute|min)", lowered)
+        if match:
+            value = float(match.group(1))
+            if match.group(2).startswith("min"):
+                value *= 60
+            seconds = min(30.0, value)
+        return Intent(kind="action", skill="camera",
+                      args={"action": "video", "seconds": seconds},
+                      description=f"Recording {seconds:.0f} seconds")
+
+    if re.search(r"\b(how\s+many\s+(photos?|pictures?|captures?)|what\s+have\s+you\s+captured|your\s+gallery)\b", lowered):
+        return Intent(kind="action", skill="camera", args={"action": "list"},
+                      description="Checking the gallery")
+
+    if re.search(r"\b(the\s+)?(last|latest)\s+(photo|picture|shot|capture)\b", lowered):
+        return Intent(kind="action", skill="camera", args={"action": "last"},
+                      description="Finding the last photo")
+
+    if re.search(r"\b(camera\s+(status|ready|working)|can\s+you\s+see\s+me)\b", lowered):
+        return Intent(kind="action", skill="camera", args={"action": "status"},
+                      description="Checking the camera")
+
+    if re.search(r"\b(take|snap|grab|capture)\s+(a\s+|the\s+)?(photo|picture|pic|shot|selfie)\b", lowered) \
+       or re.search(r"\buse\s+the\s+camera\b", lowered) \
+       or re.search(r"\b(look\s+at\s+(this|that)|what\s+(do|can)\s+you\s+see|show\s+me\s+what\s+you\s+see)\b", lowered) \
+       or re.match(r"^camera\b", lowered):
+        return Intent(kind="action", skill="camera", args={"action": "photo"},
+                      description="Taking a photo")
+
+    # --- her own voice and language --------------------------------------
+    if re.search(r"\b(which|what)\s+(voices|sounds)\b", lowered) \
+       or re.search(r"\b(what\s+voice|how\s+do\s+you\s+sound)\b", lowered):
+        return Intent(kind="action", skill="harmony", args={"action": "voice"},
+                      description="Listing her voices")
+
+    voice_match = re.search(
+        r"\b(?:change|switch|use|set)\s+(?:your\s+)?(?:voice|sound)\s*(?:to\s+)?"
+        r"(aria|sage|atlas|nova|ember)?\b", lowered)
+    if re.search(r"\b(aria|sage|atlas|nova|ember)\s+(voice|sound)\b", lowered):
+        name = re.search(r"\b(aria|sage|atlas|nova|ember)\b", lowered).group(1)
+        return Intent(kind="action", skill="harmony",
+                      args={"action": "voice", "profile": name},
+                      description=f"Switching to {name.title()}")
+    if voice_match and voice_match.group(1):
+        name = voice_match.group(1)
+        return Intent(kind="action", skill="harmony",
+                      args={"action": "voice", "profile": name},
+                      description=f"Switching to {name.title()}")
+    if re.search(r"\b(change|switch)\s+(your\s+)?(voice|sound)\b", lowered):
+        return Intent(kind="action", skill="harmony", args={"action": "voice"},
+                      description="Listing her voices")
+
+    language_match = re.search(
+        r"\b(?:speak|talk|reply|answer|switch\s+to|change\s+(?:the\s+)?language\s+to)"
+        r"\s+(?:in\s+)?(urdu|english|hindi|punjabi|bengali|arabic|persian|farsi|turkish|"
+        r"spanish|french|german|chinese|italian|portuguese|russian|japanese|korean)\b", lowered)
+    if language_match:
+        return Intent(kind="action", skill="harmony",
+                      args={"action": "language", "name": language_match.group(1)},
+                      description=f"Switching to {language_match.group(1).title()}")
+    if re.search(r"\b(which|what)\s+languages\b", lowered):
+        return Intent(kind="action", skill="harmony", args={"action": "language"},
+                      description="Listing her languages")
+
+    # --- her own code, security, and the apps ----------------------------
+    if re.search(r"\b(check|verify|read)\s+(your\s+)?(own\s+)?(code|source|self)\b", lowered) \
+       or re.search(r"\byour\s+integrity\b", lowered):
+        return Intent(kind="action", skill="harmony",
+                      args={"action": "self", "sub": "status"},
+                      description="Checking her own source")
+
+    if re.search(r"\b(security|fortress)\s+(status|report|check)\b", lowered) \
+       or re.search(r"\bare\s+you\s+secure\b", lowered) \
+       or re.search(r"\bwho\s+tried\s+to\s+(get\s+in|access|hack)\b", lowered):
+        return Intent(kind="action", skill="harmony", args={"action": "security"},
+                      description="Checking her defences")
+
+    if re.search(r"\b(open\s+forge|forge\s+(status|projects?))\b", lowered):
+        return Intent(kind="action", skill="harmony",
+                      args={"action": "forge", "sub": "list"},
+                      description="Opening Forge")
+
+    if re.search(r"\b(what\s+settings|which\s+settings)\b", lowered):
+        return Intent(kind="action", skill="harmony", args={"action": "settings"},
+                      description="Listing her settings")
+
+    if re.search(r"\bshut\s?down\b", lowered) or re.search(r"\bgo\s+quiet\b", lowered):
+        return Intent(kind="action", skill="harmony", args={"action": "shutdown"},
+                      description="Going quiet")
+
+    page_match = re.search(
+        r"\b(?:open|go\s+to|show)\s+(?:the\s+)?"
+        r"(console|voice|mind|atlas|forge|self|fortress|apps|languages|settings)\b"
+        r"(?:\s+(?:page|tab|screen))?", lowered)
+    if page_match and page_match.group(1) not in {"forge", "atlas"}:
+        return Intent(kind="action", skill="harmony",
+                      args={"action": "dashboard", "page": page_match.group(1)},
+                      description=f"Opening {page_match.group(1).title()}")
 
     # --- apps: mail, calendar, chat ---------------------------------------
     if re.search(r"\b(what|which)\s+apps?\s+(are\s+)?connected\b|\bconnected apps\b", lowered):

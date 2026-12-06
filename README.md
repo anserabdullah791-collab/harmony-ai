@@ -39,6 +39,7 @@ personal server. Three capabilities sit alongside the skills:
 | **Link** | Survival on weak Wi-Fi: compression, offline shell, retries, lite mode, Bonjour naming |
 | **Languages** | 49 languages; 14 with a full command vocabulary including Urdu, Arabic, Hindi, Chinese |
 | **Scholar** | A checked reference across 20 fields: elements, constants, equations, definitions, dates, people |
+| **Camera** | Her eyes, on your command only, with a hard off switch and an audit trail |
 | **Mind** | Feeling, drives, deliberation, regret, taste and story — an inner life you can inspect |
 | **Apps** | 29 services, 22 fully wired: Gmail, Calendar, Meet, Instagram, Slack, GitHub, Notion and more |
 
@@ -253,6 +254,117 @@ beside it as its own field.
 
 ---
 
+
+
+## Voice control over everything
+
+Every switch in the dashboard is also a sentence. If she can do it with a
+button, you can do it with your voice.
+
+| Say | She does |
+|---|---|
+| "take a photo" | Captures one still from the Mac's camera |
+| "what do you see" | Same, then tells you it is saved |
+| "record a video for ten seconds" | Records, capped at 30 |
+| "how many photos have you taken" | Counts the gallery |
+| "turn off the camera" | Hard off switch, blocks every path |
+| "which voices do you have" | Lists Aria, Sage, Atlas, Nova, Ember |
+| "change your voice to Nova" | Switches, saved |
+| "speak in Urdu" | Switches language, recognition follows |
+| "which languages" | Counts 49 |
+| "how are you" | Her actual state, not a service message |
+| "what do you like" | Her real preferences |
+| "do you regret anything" | The worst thing she got wrong |
+| "who are you" | Her story so far |
+| "check your own code" | Integrity of her source |
+| "security status" | Rate limit, token, blocked attempts |
+| "open the mind page" | Which dashboard page to show |
+| "shut down" | Goes quiet |
+
+### Urdu and Hindi without switching first
+
+Previously an Urdu command only worked after setting her to Urdu. That is the
+kind of friction that makes a voice assistant feel broken, so now she reads the
+writing system:
+
+```
+تصویر لو      -> camera
+آواز بدل      -> voice
+سیکیورٹی      -> security
+मौसम कैसा है  -> atlas weather
+```
+
+Arabic script, Devanagari, Bengali, Gurmukhi, Han, Kana, Hangul and Cyrillic are
+all detected. She answers in the language you spoke to her in.
+
+---
+
+## Camera
+
+Her eyes, and only when you say so.
+
+### The three rules, enforced rather than promised
+
+1. **Nothing captures without a command.** There is no timer in
+   `harmony/media/camera.py` and no scheduled path into it. `capture()` must be
+   called, and the only callers are the camera skill and a dashboard press.
+2. **Every capture is logged twice**, once before the shutter opens and once
+   after, so a crash mid-capture still leaves a record that the lens was live.
+3. **Nothing leaves the machine.** Files land in `~/Harmony/Camera`, mode 0600,
+   and are never uploaded anywhere. A photograph of your room is not telemetry.
+
+### The hard off switch
+
+```
+you:  turn off the camera
+her:  camera enabled is now False.
+```
+
+When that is false, every path is blocked, including voice commands and the
+dashboard, and the API returns 403. Verified.
+
+### What it will not do
+
+It will not hide the macOS green light. It cannot, and would not if it could.
+It will not record without a cap: clips stop at 30 seconds. It will not capture
+in the background, on a schedule, or because something on the network asked.
+
+### Backends, reported honestly
+
+| Platform | Backend | Note |
+|---|---|---|
+| macOS | ffmpeg avfoundation, or imagesnap | Needs camera permission for Terminal |
+| Linux | ffmpeg v4l2 | Needs `/dev/video0` |
+| Windows | ffmpeg dshow | Needs ffmpeg on PATH |
+| Any browser | getUserMedia | The phone's own camera, gated by the browser |
+
+If nothing can capture, she says so and names the fix rather than showing a
+button that fails:
+
+```
+you:  camera status
+her:  ffmpeg is here but /dev/video0 does not exist, so there is no camera
+      attached to this machine.
+```
+
+### On the phone
+
+The dashboard Camera page has a "use this device's camera" button. That path
+runs `getUserMedia` in the browser and posts the frame back, where it is stored
+with the same permissions and the same logging. The phone camera is not a
+quieter way in.
+
+### API
+
+```
+GET    /api/camera/status      backend, enabled, captures, honest note
+POST   /api/camera/capture     {kind, seconds} local capture
+POST   /api/camera/enable      {enabled} the hard switch
+GET    /api/camera/gallery     recent captures
+GET    /api/camera/file/{name} one capture
+DELETE /api/camera/file/{name} delete one
+POST   /api/camera/upload      {image} frame from the phone browser
+```
 
 ## Mind
 

@@ -46,6 +46,9 @@
       <button class="nav-item" data-view="voice">
         <span class="ico">◎</span> Voice
       </button>
+      <button class="nav-item" data-view="camera">
+        <span class="ico">◐</span> Camera
+      </button>
       <button class="nav-item" data-view="mind">
         <span class="ico">◉</span> Mind
       </button>
@@ -249,6 +252,49 @@
 
 
     <!-- Apps -->
+    <section class="view" id="view-camera">
+      <div class="panel-head">
+        <h2>Camera</h2>
+        <p class="sub">Her eyes, and only when you say so. There is no timer and no background mode: a capture happens because a command arrived, and every one is written to the audit log before the shutter opens.</p>
+      </div>
+
+      <div class="card">
+        <div class="cam-head">
+          <div>
+            <div class="cam-state" id="camState">Checking the camera…</div>
+            <div class="cam-note" id="camNote"></div>
+          </div>
+          <label class="cam-switch">
+            <input type="checkbox" id="camEnabled">
+            <span>Camera on</span>
+          </label>
+        </div>
+        <div class="cam-actions">
+          <button class="btn primary" id="camPhoto">Take a photo</button>
+          <button class="btn ghost" id="camVideo">Record 5 seconds</button>
+          <button class="btn ghost" id="camBrowser">Use this device's camera</button>
+        </div>
+        <p class="cam-warn" id="camWarn"></p>
+      </div>
+
+      <div class="card" id="camPreviewCard" style="display:none">
+        <h3 class="card-title">This device's camera</h3>
+        <div class="cam-stage">
+          <video id="camVideoEl" autoplay playsinline muted></video>
+        </div>
+        <div class="cam-actions">
+          <button class="btn primary" id="camSnap">Capture frame</button>
+          <button class="btn ghost" id="camStop">Stop</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3 class="card-title">Gallery</h3>
+        <p class="sub" style="margin-bottom:14px">Stored in ~/Harmony/Camera on your Mac, mode 0600, never uploaded anywhere.</p>
+        <div class="cam-gallery" id="camGallery"></div>
+      </div>
+    </section>
+
     <section class="view" id="view-mind">
       <div class="panel-head">
         <h2>Mind</h2>
@@ -752,6 +798,7 @@
 <script src="/static/knowledge.js"></script>
 <script src="/static/apps.js"></script>
     <script src="/static/mind.js"></script>
+    <script src="/static/camera.js"></script>
 <script src="/static/app.js"></script>
 </body>
 </html>

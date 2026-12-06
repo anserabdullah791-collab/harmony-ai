@@ -37,6 +37,7 @@ DEFAULT_CONFIG: Dict[str, Any] = {
     "voice": "Samantha",
     # Which of the five sounds Harmony speaks with. See harmony/voice/profiles.py
     "voice_sound": "aria",
+    "camera_enabled": True,
     # The language Harmony listens and replies in. See harmony/i18n/languages.py
     "language": "en-US",
     "speech_rate": 175,

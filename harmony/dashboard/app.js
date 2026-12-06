@@ -1035,6 +1035,9 @@
       loadSounds().catch(() => {});
     }
 
+    if (name === "camera" && window.HarmonyCamera) {
+      window.HarmonyCamera.init();
+    }
     if (name === "mind" && window.HarmonyMind) {
       window.HarmonyMind.init();
     }
