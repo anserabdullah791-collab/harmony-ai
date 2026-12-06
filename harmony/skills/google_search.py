@@ -13,6 +13,15 @@ from typing import Any, List
 import httpx
 from bs4 import BeautifulSoup
 
+# lxml is faster but does not install cleanly everywhere, notably on Termux.
+# Falling back to the stdlib parser keeps web reading working on the phone
+# instead of raising FeatureNotFound at the first page.
+def _soup(html: str) -> BeautifulSoup:
+    try:
+        return BeautifulSoup(html, "lxml")
+    except Exception:  # noqa: BLE001
+        return BeautifulSoup(html, "html.parser")
+
 from .base import Risk, Skill, SkillResult, SkillSpec
 
 USER_AGENT = (
@@ -61,7 +70,7 @@ class GoogleSearchSkill(Skill):
             follow_redirects=True,
         )
         resp.raise_for_status()
-        soup = BeautifulSoup(resp.text, "lxml")
+        soup = _soup(resp.text)
         out = []
         for result in soup.select(".result")[:limit]:
             title_el = result.select_one(".result__a")

@@ -13,6 +13,15 @@ from urllib.parse import urljoin, urlparse
 import httpx
 from bs4 import BeautifulSoup
 
+# lxml is faster but does not install cleanly everywhere, notably on Termux.
+# Falling back to the stdlib parser keeps web reading working on the phone
+# instead of raising FeatureNotFound at the first page.
+def _soup(html: str) -> BeautifulSoup:
+    try:
+        return BeautifulSoup(html, "lxml")
+    except Exception:  # noqa: BLE001
+        return BeautifulSoup(html, "html.parser")
+
 from .base import Risk, Skill, SkillResult, SkillSpec
 
 USER_AGENT = (
@@ -60,7 +69,7 @@ class WebReaderSkill(Skill):
                 False, f"That page returned {resp.status_code}, Boss."
             )
 
-        soup = BeautifulSoup(resp.text, "lxml")
+        soup = _soup(resp.text)
 
         for tag in soup(["script", "style", "noscript", "svg", "header", "footer", "nav"]):
             tag.decompose()

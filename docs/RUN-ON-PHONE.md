@@ -118,6 +118,40 @@ credential on your own device.
 
 ---
 
+## If it will not start
+
+Run the dependency check first. It names what is missing instead of dumping a
+traceback:
+
+```bash
+source .venv/bin/activate
+python -m harmony.deps
+```
+
+**`ModuleNotFoundError: No module named 'dotenv'`** (or any other module)
+means the environment is incomplete. Either reinstall:
+
+```bash
+bash install-termux.sh
+```
+
+or install just what is missing:
+
+```bash
+pip install -r requirements-phone.txt
+```
+
+If `numpy` or `cryptography` fail to build, take Termux's prebuilt versions
+first, then the rest:
+
+```bash
+pkg install python-numpy python-cryptography
+pip install -r requirements-phone.txt
+```
+
+`bash run-phone.sh` now performs this check itself before starting, and repairs
+what pip can repair. If it still fails it prints the exact command to run.
+
 ## Switching modes
 
 ```bash

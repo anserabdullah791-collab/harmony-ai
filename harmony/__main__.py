@@ -39,7 +39,19 @@ def main() -> None:
         phone.enable()
         config.save_config({"phone_mode": True, "host": "127.0.0.1", "https": False})
 
-    from .server.app import run
+    try:
+        from .server.app import run
+    except ModuleNotFoundError as exc:
+        # A traceback tells him nothing he can act on. Name the package instead.
+        from . import deps
+
+        report = deps.check()
+        missing = report["missing_required"] or [
+            {"package": exc.name or "unknown", "import": exc.name or "",
+             "why": "something Harmony needs"}
+        ]
+        print(deps.explain(missing), file=sys.stderr)
+        raise SystemExit(1) from None
 
     run()
 

@@ -7,6 +7,66 @@ successes is a marketing document.
 
 ---
 
+## 1.10.1 — 6 December 2026
+
+*Fixed: she would not start on the phone.*
+
+He ran `bash run-phone.sh` on the iQOO and got a traceback:
+
+```
+File "harmony/config.py", line 16, in <module>
+    from dotenv import load_dotenv
+ModuleNotFoundError: No module named 'dotenv'
+```
+
+Three separate faults, all fixed at the cause rather than worked around.
+
+### A convenience package could stop her dead
+
+`python-dotenv` only loads a `.env` file. It was a hard import at the top of
+`config.py`, so a phone without it could not start at all. The import is now
+optional: if it is missing, `load_dotenv` becomes a no-op and everything else
+works. Verified by uninstalling it and booting the server: startup completes and
+`/api/ping` returns 200.
+
+### The installer checked the wrong module names
+
+It derived the import name from the package name, which is wrong for exactly the
+packages that matter: `python-dotenv` imports as `dotenv`, `beautifulsoup4` as
+`bs4`, and older `python-multipart` as `multipart`. So the verification step
+reported a working environment as broken, and a broken one as working. It also
+never verified anything: it counted pip exit codes and printed "N packages ready".
+
+`harmony/deps.py` now holds the package-to-module map written out by hand, checks
+by importing, and separates required from optional. `python -m harmony.deps`
+prints what is missing and the exact command to fix it.
+
+### The environment could not see Termux's own packages
+
+The venv was created without `--system-site-packages`, so `pkg install
+python-numpy python-cryptography` landed outside it and the import check failed on
+packages that were genuinely installed. The venv now includes system packages,
+with a plain-venv fallback if that flag is refused.
+
+### Also
+
+`install-termux.sh` installs the whole list in one pip call instead of ten, retries
+individually only when the batch fails, then verifies by import and exits non-zero
+with the exact repair command if anything required is missing. `run-phone.sh` runs
+that check before taking the wakelock, and repairs automatically when pip can fix
+it. `python -m harmony` now prints a named, actionable message instead of a
+traceback.
+
+### Found while fixing it
+
+`web_reader.py` and `google_search.py` hard-coded BeautifulSoup's `lxml` parser,
+which does not install cleanly on Termux, so web reading would have raised
+`FeatureNotFound` at the first page even with everything else working. Both now
+try `lxml` and fall back to the stdlib parser. Verified with lxml uninstalled: a
+live page read succeeded and returned its text.
+
+---
+
 ## 1.10.0 — 6 December 2026
 
 *She runs on the phone. No MacBook anywhere.*

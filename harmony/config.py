@@ -13,7 +13,12 @@ import threading
 from pathlib import Path
 from typing import Any, Dict
 
-from dotenv import load_dotenv
+try:  # optional on purpose: this only loads a .env file
+    from dotenv import load_dotenv
+except ImportError:  # pragma: no cover - the phone path
+    def load_dotenv(*_args, **_kwargs):
+        """Stand-in so a missing python-dotenv cannot stop her starting."""
+        return False
 
 BASE_DIR = Path(__file__).resolve().parent
 PROJECT_DIR = BASE_DIR.parent

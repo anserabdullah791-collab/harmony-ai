@@ -10,11 +10,40 @@ if [ -z "${PREFIX:-}" ]; then
   exit 1
 fi
 
+if [ ! -d ".venv" ]; then
+  echo ""
+  echo "  No Python environment here yet."
+  echo "  Run this first:  bash install-termux.sh"
+  echo ""
+  exit 1
+fi
+
 # shellcheck disable=SC1091
-source .venv/bin/activate 2>/dev/null || {
-  echo "No environment yet. Run: bash install-termux.sh"
+source .venv/bin/activate || {
+  echo "  The environment exists but will not activate."
+  echo "  Run: bash install-termux.sh"
   exit 1
 }
+
+# Preflight. Starting and then dying with a traceback tells him nothing, so she
+# is checked before the wakelock is taken and before anything is printed.
+MISSING="$(python -m harmony.deps --quiet 2>/dev/null)"
+if [ -n "$MISSING" ]; then
+  echo ""
+  echo "  Harmony is missing: $MISSING"
+  echo ""
+  echo "  Fixing that now, it takes a moment..."
+  echo ""
+  if pip install --quiet $MISSING 2>/dev/null && [ -z "$(python -m harmony.deps --quiet 2>/dev/null)" ]; then
+    echo "  Fixed."
+  else
+    echo "  Could not fix it automatically."
+    echo "  Run:  bash install-termux.sh"
+    echo ""
+    python -m harmony.deps
+    exit 1
+  fi
+fi
 
 # Without this Android suspends the process when the screen turns off, and every
 # alarm, reminder and early warning stops with it.

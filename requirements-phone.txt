@@ -7,8 +7,9 @@
 #                source needs hours and usually fails), so the WeSpeaker speaker
 #                model cannot load. The phone uses the phone's own fingerprint
 #                sensor instead, through WebAuthn.
-#   lxml         is a build risk on Termux. Web search falls back to the stdlib
-#                HTML parser without it, which is slower but works.
+#   lxml         is a build risk on Termux. BeautifulSoup falls back to the
+#                stdlib HTML parser without it, which is slower but works. The
+#                fallback is real and tested, not assumed.
 #   sgp4         is pure Python, so it stays, but Atlas satellite passes are the
 #                first thing to be slow on a phone CPU.
 #

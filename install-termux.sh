@@ -53,7 +53,14 @@ done
 # ---- Python environment ---------------------------------------------------
 if [ ! -d ".venv" ]; then
   say "Creating the Python environment"
-  python -m venv .venv >/dev/null 2>&1 || { bad "venv failed"; exit 1; }
+  # --system-site-packages matters on Termux: numpy and cryptography are
+  # installed with `pkg install` into Termux's own site-packages, and without
+  # this flag the venv cannot see them and the import check fails on packages
+  # that are actually present.
+  python -m venv --system-site-packages .venv >/dev/null 2>&1 \
+    || python -m venv .venv >/dev/null 2>&1 \
+    || { bad "Could not create the Python environment"; exit 1; }
+  ok "environment created"
 fi
 # shellcheck disable=SC1091
 source .venv/bin/activate
@@ -62,31 +69,41 @@ say "Upgrading pip"
 pip install --upgrade pip >/dev/null 2>&1 || warn "pip upgrade skipped"
 
 say "Installing Harmony's dependencies"
-INSTALLED=0
-FAILED=""
-while IFS= read -r line; do
-  case "$line" in
-    ""|\#*) continue ;;
-  esac
-  pkg="${line%%#*}"
-  pkg="$(echo "$pkg" | tr -d '[:space:]')"
-  [ -z "$pkg" ] && continue
 
-  if pip install --quiet "$pkg" >/dev/null 2>&1; then
-    INSTALLED=$((INSTALLED + 1))
-  else
-    # Already provided by pkg? Then it is fine.
-    module="$(echo "$pkg" | sed 's/[=<>].*//' | tr '-' '_')"
-    if python -c "import $module" >/dev/null 2>&1; then
-      INSTALLED=$((INSTALLED + 1))
-    else
-      FAILED="$FAILED $pkg"
-    fi
-  fi
-done < requirements-phone.txt
+# One pip call with the whole list, not ten separate ones. On a phone connection
+# ten handshakes is ten chances to fail, and a single -r gives one clear result.
+FILTERED="$(mktemp)"
+grep -v -E '^\s*(#|$)' requirements-phone.txt > "$FILTERED" || true
 
-ok "$INSTALLED packages ready"
-[ -n "$FAILED" ] && warn "Not installed:$FAILED (she will report what is missing)"
+if pip install --quiet -r "$FILTERED" 2>/dev/null; then
+  ok "dependencies installed"
+else
+  warn "The batch install reported a problem. Retrying one at a time to find it."
+  while IFS= read -r pkg; do
+    [ -z "$pkg" ] && continue
+    pip install --quiet "$pkg" >/dev/null 2>&1 || warn "pip could not install $pkg"
+  done < "$FILTERED"
+fi
+rm -f "$FILTERED"
+
+# ---- verify, by importing, not by trusting pip's exit code ----------------
+echo ""
+say "Checking that she can actually start"
+if python -m harmony.deps; then
+  ok "all required packages import"
+else
+  echo ""
+  bad "She cannot start yet. The packages above are missing."
+  echo ""
+  echo "  Try this by hand:"
+  echo "     source .venv/bin/activate"
+  echo "     pip install -r requirements-phone.txt"
+  echo ""
+  echo "  If numpy or cryptography fail to build, install them from Termux:"
+  echo "     pkg install python-numpy python-cryptography"
+  echo ""
+  exit 1
+fi
 
 # ---- voiceprint model -----------------------------------------------------
 echo ""
