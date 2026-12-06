@@ -248,14 +248,30 @@ def run() -> None:
     host = config.get("host", "0.0.0.0")
     port = int(config.get("port", 8420))
 
+    # Phone mode: she is running on the phone itself, so loopback is the whole
+    # network surface. No certificate either, because Chrome already treats
+    # localhost as a secure context, which is what the microphone and the
+    # fingerprint sensor both need.
+    phone_mode = bool(config.get("phone_mode", False))
+    if phone_mode:
+        host = config.get("host", "127.0.0.1")
+
     ssl_kwargs: Dict[str, Any] = {}
-    if config.get("https", True):
+    if config.get("https", True) and not phone_mode:
         if network.ensure_certificate():
             files = network.cert_files()
             if files:
                 ssl_kwargs = files
 
-    print(network.terminal_banner(), flush=True)
+    if phone_mode:
+        print(
+            "\n  Harmony is running on this phone.\n"
+            f"  Open http://localhost:{port} in Chrome on this device.\n"
+            "  Nothing else on the network can reach her.\n",
+            flush=True,
+        )
+    else:
+        print(network.terminal_banner(), flush=True)
 
     uvicorn.run(
         "harmony.server.app:app",

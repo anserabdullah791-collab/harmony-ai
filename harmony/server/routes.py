@@ -29,6 +29,8 @@ from .. import abilities as ability_registry
 from .. import automations as automation_store
 from .. import packs as pack_library
 from .. import vault
+from ..phone import webauthn as phone_auth
+from .. import phone as phone_mode
 from ..automations import engine as automation_engine
 from ..sentinel import alerts as sentinel_alerts
 from ..sentinel import cyber as sentinel_cyber
@@ -572,6 +574,94 @@ def packs_plan(payload: PackPlan) -> Dict[str, Any]:
     return {"ok": True, "plan": result,
             "text": pack_library.render(result),
             "summary": pack_library.summarise(result)}
+
+
+# --------------------------------------------------------------------------
+# Phone mode - Harmony running on the phone, no MacBook
+# --------------------------------------------------------------------------
+
+@router.get("/phone/report")
+def phone_report() -> Dict[str, Any]:
+    report = phone_mode.platform_report()
+    report["enrolled"] = phone_mode.enrolled()
+    report["hint"] = phone_mode.termux_hint()
+    return report
+
+
+class PhoneMode(BaseModel):
+    enable: bool = True
+
+
+@router.post("/phone/mode")
+def phone_set_mode(payload: PhoneMode) -> Dict[str, Any]:
+    result = phone_mode.enable() if payload.enable else phone_mode.disable()
+    audit.record("phone_mode", detail="on" if payload.enable else "off")
+    return result
+
+
+@router.get("/phone/webauthn/status")
+def phone_webauthn_status() -> Dict[str, Any]:
+    store = phone_mode.load_credentials()
+    return {
+        "enrolled": bool(store.get("credentials")),
+        "credentials": [
+            {"created_at": c.get("created_at"), "last_used": c.get("last_used")}
+            for c in store.get("credentials", [])
+        ],
+        "rp_id": phone_auth.RP_ID,
+        "origin": phone_auth.ORIGIN,
+        "voiceprint_engine": phone_mode.platform_report()["voiceprint_engine"],
+    }
+
+
+class PhoneName(BaseModel):
+    name: str = "Abdullah"
+
+
+@router.post("/phone/webauthn/register/begin")
+def phone_register_begin(payload: PhoneName) -> Dict[str, Any]:
+    return phone_auth.begin_registration(payload.name)
+
+
+class PhoneCredential(BaseModel):
+    clientDataJSON: str = ""
+    attestationObject: str = ""
+
+
+@router.post("/phone/webauthn/register/finish")
+def phone_register_finish(payload: PhoneCredential) -> Dict[str, Any]:
+    result = phone_auth.finish_registration(payload.model_dump())
+    if not result.get("ok"):
+        raise HTTPException(400, result.get("message", "Could not enrol."))
+    return result
+
+
+@router.post("/phone/webauthn/assert/begin")
+def phone_assert_begin() -> Dict[str, Any]:
+    return phone_auth.begin_assertion()
+
+
+class PhoneAssertion(BaseModel):
+    clientDataJSON: str = ""
+    authenticatorData: str = ""
+    signature: str = ""
+    rawId: str = ""
+    id: str = ""
+
+
+@router.post("/phone/webauthn/assert/finish")
+def phone_assert_finish(payload: PhoneAssertion) -> Dict[str, Any]:
+    result = phone_auth.finish_assertion(payload.model_dump())
+    if result.get("ok"):
+        agent.unlock(1.0, source="fingerprint")
+    return {**result, "locked": agent.is_locked}
+
+
+@router.delete("/phone/webauthn")
+def phone_forget_fingerprint() -> Dict[str, Any]:
+    result = phone_mode.forget()
+    audit.record("phone_forget", detail="fingerprint credential removed")
+    return result
 
 
 @router.get("/abilities")

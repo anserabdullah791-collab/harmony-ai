@@ -1,0 +1,26 @@
+# Harmony AI on Android through Termux.
+#
+# Deliberately shorter than requirements.txt. Three things are missing on
+# purpose, and each one is a real limitation rather than an oversight:
+#
+#   onnxruntime  does not build on Termux (no bionic wheels, and building from
+#                source needs hours and usually fails), so the WeSpeaker speaker
+#                model cannot load. The phone uses the phone's own fingerprint
+#                sensor instead, through WebAuthn.
+#   lxml         is a build risk on Termux. Web search falls back to the stdlib
+#                HTML parser without it, which is slower but works.
+#   sgp4         is pure Python, so it stays, but Atlas satellite passes are the
+#                first thing to be slow on a phone CPU.
+#
+# numpy and cryptography are installed with `pkg install` in install-termux.sh
+# because Termux ships prebuilt versions; pip would try to compile them.
+
+fastapi==0.115.6
+uvicorn==0.34.0
+pydantic==2.10.4
+python-dotenv==1.0.1
+python-multipart==0.0.20
+httpx==0.28.1
+beautifulsoup4==4.12.3
+qrcode==7.4.2
+sgp4==2.27

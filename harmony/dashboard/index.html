@@ -186,6 +186,43 @@
         </div>
       </div>
 
+
+      <div class="card" id="pmCard">
+        <div class="cam-head">
+          <div>
+            <div class="cam-state" id="pmMode">Checking…</div>
+            <div class="cam-note" id="pmWhere"></div>
+          </div>
+          <div class="cam-actions" style="margin:0">
+            <button class="btn primary" id="pmUnlock">Unlock with fingerprint</button>
+          </div>
+        </div>
+
+        <div class="pm-grid">
+          <div class="pm-row"><span>Binding</span><b id="pmBind">—</b></div>
+          <div class="pm-row"><span>Speaker engine</span><b id="pmEngine">—</b></div>
+          <div class="pm-row"><span>Fingerprint</span><b class="cam-state" id="pmFingerprint">—</b></div>
+        </div>
+
+        <div class="enrol-actions wrap" style="margin-top:16px">
+          <button class="btn primary" id="pmEnrol">Enrol fingerprint</button>
+          <button class="btn ghost" id="pmForget" style="display:none">Remove fingerprint</button>
+        </div>
+        <p class="cam-warn" id="pmMsg"></p>
+        <p class="cam-warn" id="pmWarn" style="display:none">Phone mode is off. Turn it on from the terminal with <code>python -m harmony --phone</code>, then open http://localhost:8420 on the phone itself.</p>
+      </div>
+
+      <div class="card">
+        <h3>Running on the phone, with no MacBook</h3>
+        <p class="hint">On the phone she binds to loopback only, so nothing else on the network can reach her at all. There is no certificate to install because Chrome already treats localhost as secure, which is what the microphone and the fingerprint sensor both need.</p>
+        <pre class="pack-out" id="pmHint" style="display:block;max-height:260px"></pre>
+      </div>
+
+      <div class="card">
+        <h3>What the phone cannot do</h3>
+        <div id="pmLimits"></div>
+      </div>
+
       <div class="card">
         <h3>How this works</h3>
         <p class="hint">Your Mac runs Harmony and your phone is just a remote screen. Everything Harmony does — searching, downloading, running commands — still happens on the Mac, and your voiceprint stays on the Mac too. Nothing is uploaded anywhere.</p>
@@ -1053,6 +1090,7 @@
     <script src="/static/automations.js"></script>
     <script src="/static/vault.js"></script>
     <script src="/static/packs.js"></script>
+    <script src="/static/phone-server.js"></script>
 <script src="/static/app.js"></script>
 </body>
 </html>

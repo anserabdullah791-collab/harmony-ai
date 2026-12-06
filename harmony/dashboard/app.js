@@ -1041,6 +1041,9 @@
       loadSounds().catch(() => {});
     }
 
+    if (name === "phone" && window.HarmonyPhoneServer) {
+      window.HarmonyPhoneServer.init();
+    }
     if (name === "automations" && window.HarmonyAutomations) {
       window.HarmonyAutomations.init();
     }

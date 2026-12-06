@@ -13,6 +13,7 @@ from .. import config
 from .abilities import AbilitiesSkill
 from .automations import AutomationsSkill
 from .packs import PacksSkill
+from .phone import PhoneSkill
 from .vault import VaultSkill
 from .apps import AppsSkill
 from .camera import CameraSkill
@@ -48,6 +49,7 @@ class SkillRegistry:
             "automations": AutomationsSkill(),
             "vault": VaultSkill(),
             "packs": PacksSkill(),
+            "phone": PhoneSkill(),
         }
 
     def get(self, name: str) -> Optional[Skill]:

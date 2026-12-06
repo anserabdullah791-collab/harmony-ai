@@ -39,6 +39,7 @@ personal server. Three capabilities sit alongside the skills:
 | **Link** | Survival on weak Wi-Fi: compression, offline shell, retries, lite mode, Bonjour naming |
 | **Languages** | 49 languages; 14 with a full command vocabulary including Urdu, Arabic, Hindi, Chinese |
 | **Scholar** | A checked reference across 20 fields: elements, constants, equations, definitions, dates, people |
+| **Phone mode** | Runs on the phone itself, loopback only, unlocked by its fingerprint sensor |
 | **Automations** | Alarms, reminders and routines that fire, with the limits stated |
 | **Vault** | Secret projects sealed with AES-256-GCM behind your voice and passphrase |
 | **Packs** | Teacher, management, design and construction playbooks that produce dated plans |

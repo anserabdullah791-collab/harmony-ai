@@ -118,6 +118,18 @@ design plan for a brand identity
 management plan for my team
 ```
 
+## phone
+
+Running harmony on the phone itself, and the fingerprint gate.
+
+```
+can you run on my phone without the MacBook
+phone mode
+how do I install you on my phone
+is my fingerprint enrolled
+forget my fingerprint
+```
+
 ## scholar
 
 Checked reference knowledge across twenty fields.

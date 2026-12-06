@@ -226,6 +226,33 @@ def parse_rules(raw: str) -> Intent:
     if re.search(r"^(how\s+much\s+battery|battery\s+(status|level))", lowered):
         return Intent(kind="action", skill="system", args={"action": "battery"}, description="Checking battery")
 
+    # --- phone: running on the phone itself -------------------------------
+    if re.search(r"\b(run|work|install|live|be)\b.{0,30}\b(on|in|from)\s+(my\s+)?"
+                 r"(phone|mobile|android|iQOO)\b", lowered) \
+       or re.search(r"\b(without|no)\s+(my\s+)?(macbook|mac|laptop|computer)\b", lowered):
+        if re.search(r"\b(how|steps|install|set\s*up|guide)\b", lowered):
+            return Intent(kind="action", skill="phone", args={"action": "hint"},
+                          description="Giving you the phone install steps")
+        return Intent(kind="action", skill="phone", args={"action": "status"},
+                      description="Checking phone mode")
+
+    if re.search(r"\bphone\s+mode\b", lowered):
+        if re.search(r"\b(turn\s+off|disable|stop|off)\b", lowered):
+            return Intent(kind="action", skill="phone", args={"action": "disable"},
+                          description="Turning phone mode off")
+        if re.search(r"\b(turn\s+on|enable|on|start)\b", lowered):
+            return Intent(kind="action", skill="phone", args={"action": "enable"},
+                          description="Turning phone mode on")
+        return Intent(kind="action", skill="phone", args={"action": "status"},
+                      description="Checking phone mode")
+
+    if re.search(r"\bfingerprint\b", lowered):
+        if re.search(r"\b(forget|remove|delete|clear)\b", lowered):
+            return Intent(kind="action", skill="phone", args={"action": "forget"},
+                          description="Removing the fingerprint")
+        return Intent(kind="action", skill="phone", args={"action": "fingerprint"},
+                      description="Checking your fingerprint")
+
     # --- automations: alarms and reminders ---------------------------------
     if re.search(r"\bcan\s+you\s+(actually\s+)?wake\s+me\b|\bwill\s+(the\s+)?alarm\s+(really\s+)?(ring|work)\b", lowered):
         return Intent(kind="action", skill="automations", args={"action": "capability"},

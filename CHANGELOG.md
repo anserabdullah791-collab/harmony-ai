@@ -7,6 +7,72 @@ successes is a marketing document.
 
 ---
 
+## 1.10.0 — 6 December 2026
+
+*She runs on the phone. No MacBook anywhere.*
+
+### Phone mode
+
+He asked for her to run on the phone as a server without the MacBook. That is
+real: Termux is a Linux userland, the server does not know it is on a phone, and
+`install-termux.sh` plus `run-phone.sh` bring her up at `http://localhost:8420`.
+
+Three decisions carry the design.
+
+**Loopback only.** On the MacBook she binds 0.0.0.0 because the phone has to reach
+her over Wi-Fi. On the phone she binds 127.0.0.1, so nothing else on the network
+can open a socket to her at all. Verified by attempting a connection from another
+machine to the phone's LAN address: refused.
+
+**No certificate.** Chrome treats localhost as a secure context, so the microphone
+works over plain HTTP. The self-signed certificate exists only because the laptop
+arrangement needs HTTPS over the LAN. On the phone it would be pure friction.
+
+**The fingerprint sensor is the real gate.** This is the important finding.
+`onnxruntime` has no Termux build, so the WeSpeaker model cannot load and the
+voiceprint falls back to MFCC statistics. Measured on this codebase, that fallback
+scores the same speaker at 1.00 and a different voice at 0.88 to 0.96. The ranges
+overlap, so no threshold both admits him and rejects a stranger, and the existing
+0.90 threshold sits inside the impostor range.
+
+Rather than ship a lock that does not lock, phone mode uses WebAuthn against the
+phone's own fingerprint reader, and the voiceprint drops to a courtesy check that
+says plainly it is the weaker one on this device.
+
+The WebAuthn verification is real, and every check has a test that fails without
+it: 32-byte single-use challenge with a two-minute life, exact origin match,
+`rpIdHash` equal to SHA-256 of `localhost`, the user-verified flag set (which is
+what proves a finger rather than a PIN), an ECDSA P-256 signature over the
+authenticator data and hashed client data, and a non-decreasing signature counter
+to catch a cloned authenticator. Attestation chains are deliberately not validated:
+proving the phone model adds nothing when he enrolled his own credential on his own
+device.
+
+Verified end to end through the HTTP routes: enrolment succeeds, a correct
+fingerprint unlocks, a replayed counter is refused, a missing user-verified flag
+is refused, and a good fingerprint still works afterwards. At module level, seven
+attacks were also refused: wrong private key, wrong rpId, wrong origin, reused
+challenge, and a tampered signature among them.
+
+### Also
+
+`python -m harmony --phone` and `--setup-phone`. A Phone page section showing the
+binding, the speaker engine actually in use, the fingerprint state, the exact
+Termux steps, and the limits. Voice commands: "phone mode", "turn off phone mode",
+"can you run on my phone without the MacBook", "how do I install you on my phone",
+"is my fingerprint enrolled", "forget my fingerprint". `requirements-phone.txt`
+splits the dependency list, because numpy and cryptography come from `pkg install`
+on Termux and onnxruntime cannot come at all.
+
+### Stated plainly, not buried
+
+iPhone is not supported: no Termux, and no background Python server. Android will
+suspend her unless the battery optimiser is set to unrestricted and the Termux
+wakelock is held, and there is no code fix for that. The phone's native clock alarm
+still cannot be set by an outside app, so her alarms ring in her own dashboard.
+
+---
+
 ## 1.9.0 — 6 December 2026
 
 *Alarms she keeps, a vault she cannot open, and four playbooks.*
