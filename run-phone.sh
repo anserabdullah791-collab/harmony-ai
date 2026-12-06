@@ -32,14 +32,38 @@ if [ -n "$MISSING" ]; then
   echo ""
   echo "  Harmony is missing: $MISSING"
   echo ""
-  echo "  Fixing that now, it takes a moment..."
-  echo ""
-  if pip install --quiet --retries 5 --timeout 60 $MISSING 2>/dev/null && [ -z "$(python -m harmony.deps --quiet 2>/dev/null)" ]; then
+
+  # numpy and cryptography come from Termux, not pip. A pip install would try to
+  # compile them and a shared-library mismatch cannot be fixed by pip at all, so
+  # they are separated out and repaired with pkg.
+  TERMUX_BITS=""
+  PIP_BITS=""
+  for item in $MISSING; do
+    case "$item" in
+      numpy|cryptography) TERMUX_BITS="$TERMUX_BITS $item" ;;
+      *) PIP_BITS="$PIP_BITS $item" ;;
+    esac
+  done
+
+  if [ -n "$TERMUX_BITS" ]; then
+    echo "  Repairing Termux's own libraries first..."
+    pkg upgrade -y >/dev/null 2>&1 || true
+    pkg install -y --reinstall python-numpy python-cryptography >/dev/null 2>&1 || true
+  fi
+
+  if [ -n "$PIP_BITS" ]; then
+    echo "  Installing the rest with pip..."
+    pip install --quiet --retries 5 --timeout 60 $PIP_BITS >/dev/null 2>&1 || true
+  fi
+
+  if [ -z "$(python -m harmony.deps --quiet 2>/dev/null)" ]; then
     echo "  Fixed."
   else
     echo "  Could not fix it automatically."
-    echo "  Errno 101 here means the phone has no route to PyPI: check Wi-Fi."
-    echo "  Otherwise: bash phone-doctor.sh  (or bash install-termux.sh)"
+    echo "  Errno 101 means no route to PyPI: check Wi-Fi."
+    echo "  dlopen or 'cannot locate symbol' means Termux's libraries are out of"
+    echo "  step: run  pkg upgrade -y  then  bash run-phone.sh  again."
+    echo "  Otherwise:  bash phone-doctor.sh"
     echo ""
     python -m harmony.deps
     exit 1

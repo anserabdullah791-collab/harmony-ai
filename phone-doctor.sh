@@ -95,6 +95,30 @@ else
   warn "skipped, no environment"
 fi
 
+# ---- 5b. do Termux's shared libraries actually load? ---------------------
+head_ "Termux libraries"
+if [ -d ".venv" ]; then
+  LIB_ERR="$(python -c "import numpy, cryptography; print('OK')" 2>&1 | tail -1)"
+  if [ "$LIB_ERR" = "OK" ]; then
+    ok "numpy and cryptography load"
+  else
+    case "$LIB_ERR" in
+      *dlopen*|*"cannot locate symbol"*|*"undefined symbol"*)
+        bad "installed but will not load"
+        echo "       $LIB_ERR"
+        echo "       A missing C++ symbol is a shared-library mismatch in Termux."
+        echo "       fix: pkg upgrade -y"
+        echo "            pkg install -y --reinstall python-numpy python-cryptography" ;;
+      *)
+        warn "not installed"
+        echo "       fix: pkg install python-numpy python-cryptography" ;;
+    esac
+    PROBLEMS=$((PROBLEMS+1))
+  fi
+else
+  warn "skipped, no environment"
+fi
+
 # ---- 6. Termux prebuilt numpy and cryptography ---------------------------
 head_ "Termux prebuilt packages"
 for pkg_name in python-numpy python-cryptography; do

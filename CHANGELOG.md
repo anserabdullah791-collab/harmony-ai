@@ -7,6 +7,55 @@ successes is a marketing document.
 
 ---
 
+## 1.11.1 — 6 December 2026
+
+*Fixed: numpy would not load, and my own checker said it was fine.*
+
+His traceback:
+
+```
+ImportError: dlopen failed: cannot locate symbol
+"_ZNSt6__ndk113__hash_memoryEPKvm" referenced by multiarray_umath.cpython-314-aarch64-linux-android.so
+```
+
+That symbol is a libc++ function. Termux's prebuilt numpy was built against a
+newer C++ library than the one on the phone, so the shared object cannot resolve
+its symbols. It is not a numpy bug, not a Harmony bug, and pip cannot touch it:
+the fix is `pkg upgrade -y`, which brings the C++ library up to date, then
+`pkg install --reinstall python-numpy`.
+
+### The worse problem: the dependency check lied to him
+
+`harmony/deps.py` used `importlib.util.find_spec`, which only asks whether a
+module exists on disk. numpy was on disk. The check passed. She crashed anyway,
+and the traceback landed on him. That is the second time this file has reported a
+broken environment as healthy, so it no longer guesses: **every dependency is
+imported for real**, and a failure is classified as either `missing` (pip can fix
+it) or `broken` (it is installed and unusable, which on Termux means a library
+mismatch that only `pkg` can fix). The two get different advice because they need
+different commands.
+
+Verified by shadowing numpy with a module that raises his exact `dlopen` error:
+the check reports "Installed, but will not load", prints the symbol, and
+prescribes `pkg upgrade -y` rather than `pip install`.
+
+### Also
+
+`harmony/__main__.py` caught only `ModuleNotFoundError`, so a broken shared object
+raised a raw traceback instead of the actionable message. It now catches
+`ImportError`, runs the real check, and only re-raises when the dependency report
+is clean and the fault is genuinely something else.
+
+`install-termux.sh` verifies that numpy and cryptography actually import after
+installing them, and repairs with `pkg upgrade -y` plus a reinstall when they do
+not, failing loudly with the exact commands if the repair does not take.
+`run-phone.sh` now separates Termux-built packages from pip packages and repairs
+each the right way, instead of handing numpy to pip. `phone-doctor.sh` gained a
+"Termux libraries" check that distinguishes a library mismatch from a package
+that is simply not installed.
+
+---
+
 ## 1.11.0 — 6 December 2026
 
 *Fixed: the real reason she could not install on the phone, which was Rust.*

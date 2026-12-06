@@ -50,6 +50,35 @@ for pkg_name in python-numpy python-cryptography; do
   fi
 done
 
+# Termux ships numpy prebuilt, but a prebuilt package is only useful if it loads.
+# A shared-library mismatch shows up as a missing C++ symbol and reads like a
+# numpy bug; it is repaired by upgrading Termux's libraries, never by pip.
+termux_lib_ok() {
+  python -c "import numpy, cryptography" >/dev/null 2>&1
+}
+
+if termux_lib_ok; then
+  ok "numpy and cryptography load"
+else
+  warn "numpy or cryptography is installed but will not load."
+  echo "     This is a Termux shared-library mismatch, not a Harmony problem."
+  say "Upgrading Termux's shared libraries"
+  pkg upgrade -y >/dev/null 2>&1 || true
+  pkg install -y --reinstall python-numpy python-cryptography >/dev/null 2>&1 || true
+  if termux_lib_ok; then
+    ok "they load now"
+  else
+    bad "numpy or cryptography still will not load."
+    echo ""
+    echo "     Run these by hand and watch for errors:"
+    echo "       pkg upgrade -y"
+    echo "       pkg install -y --reinstall python-numpy python-cryptography"
+    echo "       python -c 'import numpy'"
+    echo ""
+    exit 1
+  fi
+fi
+
 # ---- Python environment ---------------------------------------------------
 # A venv created without --system-site-packages cannot see numpy or cryptography
 # installed by `pkg install`, and it keeps failing the import check forever. So

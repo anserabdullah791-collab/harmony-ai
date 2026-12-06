@@ -41,16 +41,20 @@ def main() -> None:
 
     try:
         from .server.app import run
-    except ModuleNotFoundError as exc:
-        # A traceback tells him nothing he can act on. Name the package instead.
+    except ImportError as exc:
+        # Covers both cases that have actually happened: a package that is not
+        # there (ModuleNotFoundError) and a package that is there but cannot load
+        # (ImportError from dlopen). A raw traceback tells him nothing he can act
+        # on, so the real dependency check runs and names the fix.
         from . import deps
 
         report = deps.check()
-        missing = report["missing_required"] or [
-            {"package": exc.name or "unknown", "import": exc.name or "",
-             "why": "something Harmony needs"}
-        ]
-        print(deps.explain(missing), file=sys.stderr)
+        if report["ok"]:
+            # Something else broke. Do not pretend it was a dependency.
+            raise
+        print(deps.explain(report), file=sys.stderr)
+        print("", file=sys.stderr)
+        print(f"(the failing import was {exc.__class__.__name__}: {exc})", file=sys.stderr)
         raise SystemExit(1) from None
 
     run()
