@@ -118,6 +118,11 @@ _INTENT_ACTIONS: Dict[str, tuple] = {
     "self_check": ("harmony", {"action": "self", "sub": "status"}),
     "security": ("harmony", {"action": "security"}),
     "shutdown": ("harmony", {"action": "shutdown"}),
+    "sentinel_quake": ("sentinel", {"action": "quake"}),
+    "sentinel_missile": ("sentinel", {"action": "missile"}),
+    "sentinel_cyber": ("sentinel", {"action": "cyber"}),
+    "sentinel_area": ("sentinel", {"action": "area"}),
+    "sentinel_warnings": ("sentinel", {"action": "warnings"}),
 }
 
 
@@ -220,6 +225,116 @@ def parse_rules(raw: str) -> Intent:
 
     if re.search(r"^(how\s+much\s+battery|battery\s+(status|level))", lowered):
         return Intent(kind="action", skill="system", args={"action": "battery"}, description="Checking battery")
+
+    # --- abilities: teaching her something new ---------------------------
+    # Checked before the general rules because "create an ability that counts
+    # words" would otherwise be answered by the word-counting ability itself.
+    create_match = re.search(
+        r"\b(?:create|make|add|build|teach\s+yourself)\s+(?:me\s+)?"
+        r"(?:a\s+|an\s+|new\s+)*ability\s+(?:that\s+|to\s+|which\s+|for\s+)?(.+)$",
+        raw, re.I)
+    if create_match and len(create_match.group(1).strip()) > 3:
+        return Intent(kind="action", skill="abilities",
+                      args={"action": "create",
+                            "description": create_match.group(1).strip(" ?.!")},
+                      description="Drafting a new ability")
+
+    if re.search(r"\b(what|which|list|show)\b.*\babilities\b", lowered) \
+       or re.search(r"\babilities\s+(do\s+you\s+have|list)\b", lowered):
+        return Intent(kind="action", skill="abilities", args={"action": "list"},
+                      description="Listing her abilities")
+
+    if re.search(r"\b(install|activate|confirm)\s+(it|the\s+ability|that\s+ability)\b", lowered) \
+       or re.match(r"^install$", lowered):
+        return Intent(kind="action", skill="abilities", args={"action": "install"},
+                      description="Installing the drafted ability")
+
+    if re.search(r"\b(cancel|discard|forget|drop)\s+(it|that|the\s+(ability|draft))\b", lowered) \
+       and re.search(r"\b(ability|draft)\b", lowered):
+        return Intent(kind="action", skill="abilities", args={"action": "cancel"},
+                      description="Discarding the draft")
+
+    ability_name = re.search(r"\b(?:delete|remove)\s+(?:the\s+)?ability\s+([a-z0-9_]+)\b", lowered)
+    if ability_name:
+        return Intent(kind="action", skill="abilities",
+                      args={"action": "remove", "name": ability_name.group(1)},
+                      description=f"Deleting {ability_name.group(1)}")
+
+    ability_src = re.search(r"\b(?:show|read|open)\s+(?:me\s+)?(?:the\s+)?code\s+(?:of|for)\s+([a-z0-9_]+)\b", lowered) \
+        or re.search(r"\b(?:show|read)\s+(?:me\s+)?(?:the\s+)?ability\s+([a-z0-9_]+)\b", lowered)
+    if ability_src:
+        return Intent(kind="action", skill="abilities",
+                      args={"action": "source", "name": ability_src.group(1)},
+                      description="Reading the ability's code")
+
+    ability_toggle = re.search(r"\b(turn\s+(on|off)|enable|disable)\s+(?:the\s+)?ability\s+([a-z0-9_]+)\b", lowered)
+    if ability_toggle:
+        on = ability_toggle.group(1).endswith("on") or ability_toggle.group(1) == "enable"
+        return Intent(kind="action", skill="abilities",
+                      args={"action": "enable" if on else "disable",
+                            "name": ability_toggle.group(3)},
+                      description=f"Turning {ability_toggle.group(3)} {'on' if on else 'off'}")
+
+    # --- sentinel: early warning -----------------------------------------
+    # These come before the map rules, because "what is happening around me" is
+    # a question about danger, not a request for a news feed.
+    if re.search(r"\b(earthquakes?|quake|tremor|seismic|zalzala|bhookamp)\b", lowered):
+        return Intent(kind="action", skill="sentinel", args={"action": "quake"},
+                      description="Checking for earthquakes")
+
+    if re.search(r"\b(missiles?|ballistic|rockets?|airstrikes?|air\s+strikes?|warhead|incoming)\b", lowered):
+        return Intent(kind="action", skill="sentinel", args={"action": "missile"},
+                      description="Checking missile reports")
+
+    if re.search(r"\b(cyber\s*(attack|attacks|threat|threats)?|hacked|hacker|breach|breaches|"
+                 r"exploited|vulnerabilit(y|ies)|zero.?day)\b", lowered):
+        return Intent(kind="action", skill="sentinel", args={"action": "cyber"},
+                      description="Checking cyber threats")
+
+    link_match = re.search(
+        r"((?:https?://)[^\s]+"
+        r"|[\w-]+(?:\.[\w-]+)+\.(?:com|net|org|pk|io|top|xyz|info|biz|co|link|click)[^\s]*)",
+        lowered,
+    )
+    if re.search(r"\b(is\s+(this|that)\s+(link|url|site)\s+safe|check\s+(this\s+)?(link|url|site)|safe\s+to\s+click)\b", lowered):
+        target = link_match.group(1) if link_match else ""
+        return Intent(kind="action", skill="sentinel",
+                      args={"action": "link", "url": target},
+                      description="Checking a link")
+
+    if re.search(r"\b(what\s+(?:is|'s|s)\s+flying|aircraft\s+(near|around|overhead)|planes?\s+(near|around|overhead)|"
+                 r"flights?\s+(near|around|overhead))\b", lowered):
+        return Intent(kind="action", skill="sentinel", args={"action": "aircraft"},
+                      description="Checking aircraft nearby")
+
+    if re.search(r"\b(ships?|vessels?|boats?|naval|warships?)\s*(near|around|offshore)?\b", lowered) \
+       and re.search(r"\b(near|around|me|offshore|coast)\b", lowered):
+        return Intent(kind="action", skill="sentinel", args={"action": "ships"},
+                      description="Checking vessels nearby")
+
+    if re.search(r"\b(around\s+me|near\s+me|my\s+area|my\s+region)\b", lowered) \
+       and re.search(r"\b(what\s+(?:is|'s|s)\s+(happening|going\s+on)|anything|danger|threat|situation)\b", lowered):
+        return Intent(kind="action", skill="sentinel", args={"action": "area"},
+                      description="Checking the area around him")
+
+    if re.search(r"\b(warnings?|alerts?)\b", lowered) \
+       and re.search(r"\b(my|show|list|what|any|have|me)\b", lowered):
+        return Intent(kind="action", skill="sentinel", args={"action": "warnings"},
+                      description="Listing warnings")
+
+    if re.search(r"\b(stop|pause|disable)\s+(watching|the\s+watch|monitoring)\b", lowered):
+        return Intent(kind="action", skill="sentinel", args={"action": "stop"},
+                      description="Stopping the watch")
+
+    if re.search(r"\b(start|begin|resume|enable)\s+(watching|the\s+watch|monitoring)\b", lowered) \
+       or re.search(r"\bare\s+you\s+watching\b", lowered):
+        return Intent(kind="action", skill="sentinel", args={"action": "start"},
+                      description="Starting the watch")
+
+    if re.search(r"\b(what\s+can\s+you\s+warn|what\s+do\s+you\s+watch|"
+                 r"early\s+warning|can\s+you\s+predict)\b", lowered):
+        return Intent(kind="action", skill="sentinel", args={"action": "capability"},
+                      description="Explaining what she can warn about")
 
     # --- confirmation / cancellation -----------------------------------
     if guard_like_yes(lowered):

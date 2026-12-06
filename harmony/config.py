@@ -38,6 +38,14 @@ DEFAULT_CONFIG: Dict[str, Any] = {
     # Which of the five sounds Harmony speaks with. See harmony/voice/profiles.py
     "voice_sound": "aria",
     "camera_enabled": True,
+    "sentinel_enabled": True,
+    "sentinel_interval": 60,
+    "sentinel_speak_critical": True,
+    "watch_radius_km": 500,
+    "software_stack": [],
+    "owner_email": "",
+    "hibp_api_key": "",
+    "ais_api_key": "",
     # The language Harmony listens and replies in. See harmony/i18n/languages.py
     "language": "en-US",
     "speech_rate": 175,

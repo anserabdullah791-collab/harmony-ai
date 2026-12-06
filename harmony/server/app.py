@@ -114,11 +114,29 @@ async def on_startup() -> None:
         except Exception:
             pass
 
+    # Sentinel starts watching by itself, because an early-warning system that
+    # has to be switched on is not one. It is one daemon thread on a slow timer,
+    # so it costs nothing when nothing is happening.
+    try:
+        from ..sentinel import pulse as sentinel_pulse
+
+        if config.get("sentinel_enabled", True):
+            sentinel_pulse.start()
+    except Exception:
+        pass
+
     audit.record("startup", channel="system", detail="Harmony server started")
 
 
 @app.on_event("shutdown")
 async def on_shutdown() -> None:
+    try:
+        from ..sentinel import pulse as sentinel_pulse
+
+        sentinel_pulse.stop()
+    except Exception:
+        pass
+
     audit.record("shutdown_complete", channel="system", detail="Harmony server stopped")
 
 

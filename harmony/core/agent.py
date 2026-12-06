@@ -211,12 +211,18 @@ class HarmonyAgent:
         mind = get_mind()
         appraisal_seen = mind.observe(text)
 
+        # Parsed before the small talk, so a taught ability can win over her
+        # musing without ever being able to shadow a real command.
+        intent = brain.parse(text)
+
         social = mind.social(text)
         if social and social.get("reply"):
+            if intent.kind in {"unknown", "chat"}:
+                taught = self._try_ability(text, channel)
+                if taught:
+                    return taught
             audit.record("mind", channel=channel, detail=social["reply"][:120])
             return self._reply(text, "mind", channel, social["reply"])
-
-        intent = brain.parse(text)
 
         if intent.kind == "chat":
             return self._reply(text, "", channel, intent.reply or personality.greeting())
@@ -228,6 +234,13 @@ class HarmonyAgent:
                                intent.reply or personality.unknown())
 
         if intent.kind == "unknown":
+            # A taught ability gets first refusal on anything built in does not
+            # already handle. This is the line that makes an installed ability
+            # actually live rather than merely present.
+            taught = self._try_ability(text, channel)
+            if taught:
+                return taught
+
             language = str(config.get("language", "en-US"))
             if lexicon.base(language) != "en":
                 return self._reply(text, "", channel,
@@ -240,6 +253,16 @@ class HarmonyAgent:
             return self._reply(text, "mind", channel, thought["reply"])
 
         if intent.kind == "confirm":
+            # A drafted ability is waiting on exactly this word.
+            try:
+                from ..skills.abilities import AbilitiesSkill
+
+                installed = AbilitiesSkill().run(action="install")
+                if installed.ok:
+                    return self._reply(text, "abilities", channel, installed.spoken)
+            except Exception:  # noqa: BLE001
+                pass
+
             return self._reply(
                 text, "", channel,
                 "There's nothing waiting on your confirmation, Boss.",
@@ -317,6 +340,30 @@ class HarmonyAgent:
         return self._reply(text, skill, channel, result.spoken or result.message, result=result)
 
     # -- memory -----------------------------------------------------------
+    def _try_ability(self, text: str, channel: str):
+        """
+        Run a user-taught ability if one claims this sentence.
+
+        Failures are swallowed into a reply rather than raised, because a broken
+        ability must never be able to stop her answering.
+        """
+        try:
+            from .. import abilities
+
+            ability = abilities.match(text)
+            if not ability:
+                return None
+
+            result = abilities.execute(ability.name, text)
+            audit.record("ability", channel=channel,
+                         detail=f"{ability.name}: {result.get('message', '')[:120]}")
+            return self._reply(
+                text, "abilities", channel,
+                result.get("spoken") or result.get("message") or "Done.",
+            )
+        except Exception:  # noqa: BLE001
+            return None
+
     def _handle_memory(self, text: str, intent: brain.Intent, channel: str) -> Dict[str, Any]:
         action = intent.args.get("action", "recall")
 

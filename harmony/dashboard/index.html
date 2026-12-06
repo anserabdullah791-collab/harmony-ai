@@ -46,6 +46,12 @@
       <button class="nav-item" data-view="voice">
         <span class="ico">◎</span> Voice
       </button>
+      <button class="nav-item" data-view="sentinel">
+        <span class="ico">◈</span> Sentinel
+      </button>
+      <button class="nav-item" data-view="abilities">
+        <span class="ico">✦</span> Abilities
+      </button>
       <button class="nav-item" data-view="camera">
         <span class="ico">◐</span> Camera
       </button>
@@ -252,6 +258,93 @@
 
 
     <!-- Apps -->
+    <section class="view" id="view-sentinel">
+      <div class="panel-head">
+        <h2>Sentinel</h2>
+        <p class="sub">Early warning, with its limits written down. Earthquakes are detected, never predicted. Cyber threats are observed, never forecast. Missiles are not visible to her at all, and she says so rather than inventing a warning.</p>
+      </div>
+
+      <div class="card">
+        <div class="cam-head">
+          <div>
+            <div class="cam-state" id="senState">Checking…</div>
+            <div class="cam-note" id="senLast"></div>
+          </div>
+          <div class="cam-actions" style="margin:0">
+            <button class="btn primary" id="senCheck">Check now</button>
+            <button class="btn ghost" id="senToggle">Start / stop</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3 class="card-title">Earthquakes near you</h3>
+        <p class="sub" style="margin-bottom:12px">Public USGS and EMSC feeds, positioned against your location. Intensity is a rough estimate, good to about one MMI unit.</p>
+        <div id="senQuakes"></div>
+      </div>
+
+      <div class="card">
+        <h3 class="card-title">Cyber</h3>
+        <p class="sub" style="margin-bottom:12px" id="senCyberMeta"></p>
+        <div id="senCyber"></div>
+      </div>
+
+      <div class="card">
+        <h3 class="card-title">Around you</h3>
+        <p class="sub" style="margin-bottom:12px" id="senAreaMeta"></p>
+        <p class="cam-warn">Aircraft are public transponder traffic only. Military aircraft often fly with transponders off and will not appear. For where to go in a real emergency, NDMA and PDMA publish the official guidance.</p>
+      </div>
+
+      <div class="card">
+        <h3 class="card-title">Warnings raised</h3>
+        <div id="senAlerts"></div>
+      </div>
+    </section>
+
+    <section class="view" id="view-abilities">
+      <div class="panel-head">
+        <h2>Abilities</h2>
+        <p class="sub">Teach her something new. Describe it, she writes the code, you approve it, and it installs itself into her source. Nothing is written until you say yes.</p>
+      </div>
+
+      <div class="card">
+        <h3 class="card-title">Create an ability</h3>
+        <input class="input" id="abDesc" placeholder="e.g. tells me the time in Tokyo">
+        <div class="cam-actions">
+          <button class="btn primary" id="abDraft">Write it</button>
+        </div>
+        <p class="cam-warn" id="abDraftMsg"></p>
+
+        <div id="abPreview" style="display:none;margin-top:16px">
+          <div class="ab-head">
+            <span class="ab-name" id="abPreviewName"></span>
+          </div>
+          <p class="cam-warn" id="abPreviewNote"></p>
+          <textarea class="ab-code" id="abPreviewCode" spellcheck="false"></textarea>
+          <div class="cam-actions">
+            <button class="btn primary" id="abInstall">Install it</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3 class="card-title">Installed</h3>
+        <div class="ab-grid" id="abList"></div>
+      </div>
+
+      <div class="card" id="abEditor" style="display:none">
+        <div class="ab-head">
+          <span class="ab-name" id="abEditorName"></span>
+          <button class="btn ghost" id="abClose">Close</button>
+        </div>
+        <textarea class="ab-code" id="abCode" spellcheck="false"></textarea>
+        <div class="cam-actions">
+          <button class="btn primary" id="abSave">Save</button>
+        </div>
+        <p class="cam-warn" id="abMsg"></p>
+      </div>
+    </section>
+
     <section class="view" id="view-camera">
       <div class="panel-head">
         <h2>Camera</h2>
@@ -799,6 +892,8 @@
 <script src="/static/apps.js"></script>
     <script src="/static/mind.js"></script>
     <script src="/static/camera.js"></script>
+    <script src="/static/sentinel.js"></script>
+    <script src="/static/abilities.js"></script>
 <script src="/static/app.js"></script>
 </body>
 </html>

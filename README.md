@@ -39,6 +39,8 @@ personal server. Three capabilities sit alongside the skills:
 | **Link** | Survival on weak Wi-Fi: compression, offline shell, retries, lite mode, Bonjour naming |
 | **Languages** | 49 languages; 14 with a full command vocabulary including Urdu, Arabic, Hindi, Chinese |
 | **Scholar** | A checked reference across 20 fields: elements, constants, equations, definitions, dates, people |
+| **Sentinel** | Early warning: earthquakes, cyber, disasters, area watch |
+| **Abilities** | Teach her new skills by voice, and she installs the code herself |
 | **Camera** | Her eyes, on your command only, with a hard off switch and an audit trail |
 | **Mind** | Feeling, drives, deliberation, regret, taste and story — an inner life you can inspect |
 | **Apps** | 29 services, 22 fully wired: Gmail, Calendar, Meet, Instagram, Slack, GitHub, Notion and more |
@@ -296,6 +298,177 @@ writing system:
 
 Arabic script, Devanagari, Bengali, Gurmukhi, Han, Kana, Hangul and Cyrillic are
 all detected. She answers in the language you spoke to her in.
+
+---
+
+## Sentinel — early warning, honestly labelled
+
+Built for one request: *"if an earthquake is coming, tell me first."* That
+sentence contains something impossible and something real, and the whole module
+keeps them apart.
+
+### What cannot be done, and why
+
+*Earthquakes cannot be predicted.* No precursor signal reliably precedes a
+rupture. Early **warning** is real but needs hardware: a dense seismic network
+streaming to a datacentre in under a second, so stations near the epicentre can
+shout before the damaging wave arrives. Japan has it. California has it.
+Pakistan has no public network of that kind, and Harmony has no seismometer.
+
+*Missiles cannot be seen.* Launch detection is a classified military radar
+capability. No public feed announces a launch. An assistant claiming to see an
+inbound missile would be inventing the most frightening thing a person can hear,
+and inventing a safe zone could send him somewhere worse.
+
+*Cyber attacks cannot be forecast.* Attacks do not announce themselves. What is
+knowable is what has already been exploited, what has already breached, and what
+has already tried to get in.
+
+### What is real
+
+| Feed | What it gives | Key needed |
+|---|---|---|
+| USGS hourly and daily | Earthquakes worldwide, origin time, depth, magnitude | No |
+| EMSC | Faster automatic detection for the region | No |
+| CISA KEV | Vulnerabilities being exploited in the wild right now | No |
+| GDACS | UN disaster alerts, filtered to his radius | No |
+| ADS-B / OpenSky | Aircraft on transponder near him | No |
+| Have I Been Pwned | Breach exposure for his email | Yes |
+| AIS | Vessels near him | Yes, not wired yet |
+
+### The travel-time maths
+
+Given an origin time from the feed and a distance from him:
+
+```
+P wave arrives at   distance / 6.0 km/s
+S wave arrives at   distance / 3.5 km/s
+warning = S arrival - (now - origin)
+```
+
+Usually that number is negative, because public feeds detect a quake minutes
+after it ruptured. The module says so rather than printing a hopeful number.
+
+Intensity is a simple attenuation:
+
+```
+I = 1.5 M - 3.0 log10(R) + 3.0
+```
+
+Rough, about one MMI unit of uncertainty, used only to decide "worth telling
+him" and "roughly how hard". Never for engineering, never for deciding whether
+a building is safe. The first version used a shallower 1.5 log10(R) coefficient
+and rated a magnitude 4.3 six hundred kilometres away as intensity V, which
+would have trained him to ignore the alerts that matter.
+
+### Severity is about him, not the Richter scale
+
+A magnitude 7 across the country is news. A magnitude 4.5 under his feet is an
+emergency. Severity is computed from distance and estimated intensity, so the
+alert that wakes him is the one that should.
+
+### Deduplication
+
+The same quake appears in the hourly feed, the daily feed and EMSC. He is told
+once. Ids persist across restarts, so a reboot does not re-announce yesterday.
+
+### Voice
+
+```
+is there an earthquake near me     any missile threat
+any cyber attack                   what can you warn me about
+what is flying near me             show me my warnings
+check this link example.com        start watching / stop watching
+زلزلہ آیا ہے                        میزائل کا خطرہ
+```
+
+### Files
+
+```
+harmony/sentinel/quake.py    seismic feeds, travel time, intensity
+harmony/sentinel/cyber.py    CISA KEV, breach lookup, link inspection
+harmony/sentinel/watch.py    aircraft, disasters, reported events, missile stance
+harmony/sentinel/alerts.py   dedupe, severity, persistence, delivery
+harmony/sentinel/pulse.py    the one-minute background check
+harmony/skills/sentinel.py   the voice interface
+```
+
+---
+
+## Abilities — teaching her something new
+
+*"If I create a new ability, its code should add itself into her own code, but
+on my command."*
+
+A plugin system with a short leash, and the leash is the design.
+
+### The flow
+
+```
+him:   create an ability that gives me a motivational quote
+her:   Drafted motivational_quote. It will fire when you say "motivational
+       quote". This is a working scaffold, not finished logic. Shall I install it?
+him:   yes
+her:   Installed motivational_quote. It is live now, on my word.
+```
+
+Two steps, always. A single sentence that both writes code into her source and
+activates it is a sentence that could be tricked.
+
+### The rules, enforced in code
+
+1. An ability is one file in `harmony/abilities/`. It never touches the core.
+2. It declares its contract up front: triggers, risk, and whether it may use the
+   network or the shell. Unknown keys are refused at load.
+3. Nothing is written until he says yes. `draft()` writes to a drafts folder;
+   `install()` is the only thing that reaches her source.
+4. Every draft is scanned for `os.system`, `subprocess`, `eval`, `exec`,
+   `ctypes`, raw sockets and `rm -rf /`, then imported in a throwaway
+   subprocess. A file that fails to import is deleted again, so a failed install
+   leaves no trace.
+5. Each file loads in isolation. A broken ability is shown as broken and skipped,
+   never fatal.
+6. `turn off the ability X` disables without deleting. `delete the ability X`
+   removes the file, name only, resolved inside the folder.
+
+### The honest limit
+
+Without an `OPENAI_API_KEY` or `ANTHROPIC_API_KEY`, `draft()` cannot write
+arbitrary logic from a sentence. It writes a working scaffold and says so:
+
+```
+you:  motivational quote
+her:  I have motivational_quote, but I still need its actual logic written.
+```
+
+That is deliberate. A plausible-looking stub that silently returns nothing is
+worse than a scaffold that admits it is one. With a key, the model writes the
+body and the same safety scan still applies.
+
+### The contract
+
+```python
+SPEC = {
+    "name": "word_count",
+    "description": "Counts the words and characters in a piece of text",
+    "triggers": [r"\bcount\s+(the\s+)?words?\b"],
+    "risk": "low",
+    "network": False,
+    "shell": False,
+    "version": "1.0",
+}
+
+def run(text: str = "", **kwargs):
+    return {"ok": True, "message": "...", "spoken": "..."}
+```
+
+`word_count` ships as the reference example and proves the contract end to end.
+
+### Precedence
+
+A taught ability wins over her conversational musing, but never over a real
+command. It is only consulted when the built-in brain has no answer, which means
+a badly written trigger cannot shadow the clock or the map.
 
 ---
 

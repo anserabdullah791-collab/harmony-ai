@@ -10,9 +10,11 @@ from __future__ import annotations
 from typing import Dict, List, Optional
 
 from .. import config
+from .abilities import AbilitiesSkill
 from .apps import AppsSkill
 from .camera import CameraSkill
 from .harmony import HarmonySkill
+from .sentinel import SentinelSkill
 from .atlas import AtlasSkill
 from .scholar import ScholarSkill
 from .base import Risk, Skill
@@ -38,6 +40,8 @@ class SkillRegistry:
             "apps": AppsSkill(),
             "camera": CameraSkill(),
             "harmony": HarmonySkill(),
+            "sentinel": SentinelSkill(),
+            "abilities": AbilitiesSkill(),
         }
 
     def get(self, name: str) -> Optional[Skill]:

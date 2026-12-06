@@ -25,6 +25,12 @@ from ..mind import get as get_mind
 from ..connections import providers as connection_providers
 from ..connections import service as connections
 from ..media import camera as media_camera
+from .. import abilities as ability_registry
+from ..sentinel import alerts as sentinel_alerts
+from ..sentinel import cyber as sentinel_cyber
+from ..sentinel import pulse as sentinel_pulse
+from ..sentinel import quake as sentinel_quake
+from ..sentinel import watch as sentinel_watch
 from ..i18n import languages as i18n_languages
 from ..i18n import lexicon
 from ..scholar import domains as scholar_domains
@@ -316,6 +322,177 @@ class AskPayload(BaseModel):
 # --------------------------------------------------------------------------
 # Camera - on his command, and nothing else
 # --------------------------------------------------------------------------
+
+# --------------------------------------------------------------------------
+# Sentinel - early warning
+# --------------------------------------------------------------------------
+
+@router.get("/sentinel/status")
+def sentinel_status() -> Dict[str, Any]:
+    return {
+        "pulse": sentinel_pulse.status(),
+        "capability": {
+            "quake": sentinel_quake.CAPABILITY,
+            "cyber": sentinel_cyber.CAPABILITY,
+            "missile": sentinel_watch.missile_stance(),
+        },
+        "radius_km": sentinel_watch.radius_km(),
+    }
+
+
+@router.post("/sentinel/check")
+def sentinel_check() -> Dict[str, Any]:
+    return sentinel_pulse.check(deliver=True)
+
+
+@router.post("/sentinel/start")
+def sentinel_start() -> Dict[str, Any]:
+    return sentinel_pulse.start()
+
+
+@router.post("/sentinel/stop")
+def sentinel_stop() -> Dict[str, Any]:
+    return sentinel_pulse.stop()
+
+
+@router.get("/sentinel/quakes")
+def sentinel_quakes() -> Dict[str, Any]:
+    rows = sentinel_quake.recent()
+    return {"quakes": [q.as_dict() for q in rows[:40]],
+            "capability": sentinel_quake.CAPABILITY}
+
+
+@router.get("/sentinel/cyber")
+def sentinel_cyber_view() -> Dict[str, Any]:
+    return {
+        "stack_matches": sentinel_cyber.matches_his_stack()[:20],
+        "newest": sentinel_cyber.newest_exploited(days=14)[:20],
+        "local": sentinel_cyber.local_summary(),
+        "capability": sentinel_cyber.CAPABILITY,
+    }
+
+
+class LinkCheck(BaseModel):
+    url: str
+
+
+@router.post("/sentinel/link")
+def sentinel_link(payload: LinkCheck) -> Dict[str, Any]:
+    return sentinel_cyber.inspect_link(payload.url)
+
+
+@router.get("/sentinel/area")
+def sentinel_area() -> Dict[str, Any]:
+    return {
+        "aircraft": sentinel_watch.aircraft(),
+        "disasters": sentinel_watch.disasters(),
+        "reported": sentinel_watch.reported_events(),
+        "missile": sentinel_watch.missile_stance(),
+    }
+
+
+@router.get("/sentinel/alerts")
+def sentinel_alert_log() -> Dict[str, Any]:
+    return {"alerts": sentinel_alerts.history(60)}
+
+
+@router.delete("/sentinel/alerts")
+def sentinel_clear() -> Dict[str, Any]:
+    return sentinel_alerts.clear()
+
+
+# --------------------------------------------------------------------------
+# Abilities - teaching her something new
+# --------------------------------------------------------------------------
+
+@router.get("/abilities")
+def abilities_list() -> Dict[str, Any]:
+    from ..skills.abilities import _load_pending
+
+    rows = ability_registry.discover()
+    return {
+        "abilities": [a.as_dict() for a in rows.values()],
+        "pending": _load_pending().get("name") or "",
+    }
+
+
+class AbilityDraft(BaseModel):
+    description: str
+    name: str = ""
+    risk: str = "low"
+
+
+@router.post("/abilities/draft")
+def abilities_draft(payload: AbilityDraft) -> Dict[str, Any]:
+    try:
+        return ability_registry.draft(payload.description, name=payload.name,
+                                      risk=payload.risk)
+    except ability_registry.AbilityError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+class AbilityInstall(BaseModel):
+    name: str
+    code: str
+
+
+@router.post("/abilities/install")
+def abilities_install(payload: AbilityInstall) -> Dict[str, Any]:
+    """
+    Install a draft.
+
+    Takes the code back from the client rather than trusting a path, so what is
+    installed is exactly what he saw in the editor.
+    """
+    try:
+        return ability_registry.install({"name": payload.name, "code": payload.code})
+    except ability_registry.AbilityError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@router.get("/abilities/{name}/source")
+def abilities_source(name: str) -> Dict[str, Any]:
+    result = ability_registry.source(name)
+    if not result.get("ok"):
+        raise HTTPException(404, result.get("message", "Not found."))
+    return result
+
+
+class AbilitySource(BaseModel):
+    code: str
+
+
+@router.put("/abilities/{name}/source")
+def abilities_save(name: str, payload: AbilitySource) -> Dict[str, Any]:
+    result = ability_registry.save_source(name, payload.code)
+    if not result.get("ok"):
+        raise HTTPException(400, result.get("message", "Could not save."))
+    return result
+
+
+@router.delete("/abilities/{name}")
+def abilities_remove(name: str) -> Dict[str, Any]:
+    return ability_registry.remove(name)
+
+
+@router.post("/abilities/{name}/enable")
+def abilities_enable(name: str) -> Dict[str, Any]:
+    return ability_registry.set_enabled(name, True)
+
+
+@router.post("/abilities/{name}/disable")
+def abilities_disable(name: str) -> Dict[str, Any]:
+    return ability_registry.set_enabled(name, False)
+
+
+class AbilityRun(BaseModel):
+    text: str = ""
+
+
+@router.post("/abilities/{name}/run")
+def abilities_run(name: str, payload: AbilityRun) -> Dict[str, Any]:
+    return ability_registry.execute(name, payload.text)
+
 
 @router.get("/camera/status")
 def camera_status() -> Dict[str, Any]:

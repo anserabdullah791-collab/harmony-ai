@@ -53,6 +53,12 @@ TTL: Dict[str, int] = {
     "route": 3600,
     "sun": 3600,
     "earth": 86400,
+    # Sentinel feeds. Short, because an earthquake alert that is five minutes
+    # stale is not an alert.
+    "quake_hour": 45,
+    "quake_day": 90,
+    "quake_emsc": 45,
+    "cisa_kev": 3600,
 }
 DEFAULT_TTL = 600
 

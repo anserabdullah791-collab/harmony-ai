@@ -1035,6 +1035,12 @@
       loadSounds().catch(() => {});
     }
 
+    if (name === "sentinel" && window.HarmonySentinel) {
+      window.HarmonySentinel.init();
+    }
+    if (name === "abilities" && window.HarmonyAbilities) {
+      window.HarmonyAbilities.init();
+    }
     if (name === "camera" && window.HarmonyCamera) {
       window.HarmonyCamera.init();
     }

@@ -136,6 +136,14 @@ class Guard:
             if action in safe_actions:
                 return Risk.LOW
 
+        if skill_name == "abilities":
+            # Writing a draft touches nothing live. Installing it puts code into
+            # her own source, and deleting or running one is a real change.
+            action = str(args.get("action", "")).lower()
+            if action in {"install", "confirm", "remove", "delete", "run"}:
+                return Risk.HIGH
+            return Risk.LOW
+
         if skill_name == "camera":
             # "Take a photo" is not an ambiguous request, so asking "shall I?"
             # afterwards is theatre. A clip is continuous, so that one asks.
