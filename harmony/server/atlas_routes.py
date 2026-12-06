@@ -10,9 +10,9 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import HTMLResponse, JSONResponse, Response
-from pydantic import BaseModel, Field
+from .compat import APIRouter, HTTPException, Request
+from .compat import HTMLResponse, JSONResponse, Response
+from .compat import BaseModel, Field
 
 from ..atlas import cache as atlas_cache
 from ..atlas import events, geo, live, satellite, service, tiles, tracking, weather

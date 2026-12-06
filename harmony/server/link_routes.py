@@ -29,8 +29,8 @@ import time
 from typing import Any, Dict, List
 
 import httpx
-from fastapi import APIRouter, Request, Response
-from fastapi.responses import JSONResponse
+from .compat import APIRouter, Request, Response
+from .compat import JSONResponse
 
 from .. import __version__, config
 from ..security import hardening

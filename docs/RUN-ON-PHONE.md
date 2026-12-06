@@ -118,6 +118,22 @@ credential on your own device.
 
 ---
 
+## Why FastAPI is not used on the phone
+
+FastAPI needs pydantic, and pydantic-core is Rust. There is no wheel for
+`cpython-314-aarch64-linux-android`, so pip tries to compile it, tries to install
+Rust through rustup, and rustup does not support the Android target. Termux does
+ship its own `rust`, so it can be built, but that is a large toolchain and a long
+compile that can run out of memory.
+
+So the web layer goes through `harmony/server/compat.py`, which uses FastAPI where
+it installs and a Starlette-backed stand-in where it does not. Starlette is pure
+Python. The phone install is therefore compile-free apart from numpy and
+cryptography, which Termux ships prebuilt.
+
+Set `HARMONY_FORCE_MICROAPI=1` to exercise the phone path on a machine that has
+FastAPI.
+
 ## If it will not start
 
 Run the doctor first. It checks eight things and names the fix for each:

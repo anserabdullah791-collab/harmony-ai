@@ -7,6 +7,75 @@ successes is a marketing document.
 
 ---
 
+## 1.11.0 — 6 December 2026
+
+*Fixed: the real reason she could not install on the phone, which was Rust.*
+
+His screenshot showed the wall:
+
+```
+installing build dependencies for pydantic-core did not run successfully.
+Python reports SOABI: cpython-314-aarch64-linux-android
+Computed rustc target triple: aarch64-unknown-linux-android
+Target triple not supported by rustup: aarch64-unknown-linux-android
+error: metadata-generation-failed
+```
+
+FastAPI depends on pydantic, pydantic depends on pydantic-core, and pydantic-core
+is written in Rust with no wheel for `cpython-314-aarch64-linux-android`. So pip
+fell back to compiling it, tried to fetch Rust through rustup, and rustup does not
+support the Android target. Nothing about pins or network could have fixed this.
+
+I checked the Termux package index directly rather than assuming: it ships `rust`
+and `rust-std-aarch64-linux-android`, but no pydantic, fastapi, uvicorn, httpx or
+starlette. So a native build is possible, but it means a large toolchain install
+and a long compile that can run out of memory on a phone. That is a bad
+foundation for something meant to live on the phone.
+
+### The fix: the web layer no longer requires FastAPI
+
+New `harmony/server/compat.py` is the single import surface for the web layer. On
+the MacBook it uses real FastAPI untouched. On the phone it uses a small
+Starlette-backed stand-in that provides exactly the parts this project uses:
+APIRouter with prefixes and path templates, BaseModel bodies with Field bounds,
+query parameters, File and Form uploads, Request and Response injection, the four
+response types, and FastAPI() with include_router, mount, add_middleware,
+middleware("http"), on_event and websocket.
+
+Starlette is pure Python, so the phone install is now compile-free apart from
+numpy and cryptography, which Termux ships prebuilt.
+
+### It is not untested code running only on his device
+
+`HARMONY_FORCE_MICROAPI=1` runs the stand-in on a machine that has FastAPI. I ran
+the whole app both ways and compared 24 endpoints, including JSON bodies, path
+parameters, multipart uploads, static files and 404s: **24 of 24 identical status
+codes**. Then the real fingerprint flow through the phone backend: enrolment,
+unlock, replayed counter refused, missing user verification refused, unlock still
+working afterwards.
+
+Three bugs were found and fixed by that comparison, each of which would have
+looked like a total failure on his phone:
+
+1. `include_router` ignored the router's own `prefix`, so every API route was
+   served at the root and all 24 endpoints returned 404.
+2. `app.get(...)` was missing, so the app crashed on import at the tracking route.
+3. Route modules start with `from __future__ import annotations`, so annotations
+   arrive as strings and a body model looked like an unknown type. Every endpoint
+   taking a JSON body returned 422 for a perfectly valid body.
+
+### Also
+
+`harmony/deps.py` now requires starlette and treats fastapi as optional.
+`requirements-phone.txt` drops fastapi and pydantic and adds starlette, with the
+reason written at the top so the next person does not re-add them.
+
+Known gap: the `/ws` live-console socket is registered on the phone backend but a
+test connection received no message before timing out. Everything else is
+verified; the dashboard's polling endpoints all work.
+
+---
+
 ## 1.10.2 — 6 December 2026
 
 *Fixed: the install could never have worked on his phone.*

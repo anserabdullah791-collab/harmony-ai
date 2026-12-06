@@ -13,11 +13,11 @@ from pathlib import Path
 from typing import Any, Dict
 
 import uvicorn
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi.middleware.gzip import GZipMiddleware
-from fastapi.responses import FileResponse, JSONResponse
-from fastapi.staticfiles import StaticFiles
+from .compat import FastAPI, WebSocket, WebSocketDisconnect
+from .compat import CORSMiddleware
+from .compat import GZipMiddleware
+from .compat import FileResponse, JSONResponse
+from .compat import StaticFiles
 
 from .. import config
 from ..core.agent import agent
@@ -55,7 +55,7 @@ app.add_middleware(
 @app.get("/track/{token}", include_in_schema=False)
 async def share_link(token: str) -> Any:
     """The short link a tracked person opens."""
-    from fastapi.responses import RedirectResponse
+    from .compat import RedirectResponse
 
     return RedirectResponse(f"/api/atlas/track/page/{token}")
 

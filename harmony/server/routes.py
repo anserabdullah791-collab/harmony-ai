@@ -10,8 +10,8 @@ from __future__ import annotations
 import os
 from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, File, Form, HTTPException, UploadFile
-from pydantic import BaseModel, Field
+from .compat import APIRouter, File, Form, HTTPException, UploadFile
+from .compat import BaseModel, Field
 
 from .. import config
 from ..core import personality
@@ -162,7 +162,7 @@ def connection_callback(code: str = "", state: str = "", error: str = "") -> Any
 
     Returns a small page rather than JSON, because a person is looking at it.
     """
-    from fastapi.responses import HTMLResponse
+    from .compat import HTMLResponse
 
     def page(title: str, body: str, tone: str) -> HTMLResponse:
         colour = {"ok": "#6fe09a", "bad": "#ff8b8b"}.get(tone, "#9fb6ff")
@@ -823,7 +823,7 @@ def camera_file(name: str):
     safe = os.path.basename(name)
     for row in media_camera.list_captures(400):
         if os.path.basename(row["path"]) == safe:
-            from fastapi.responses import FileResponse
+            from .compat import FileResponse
             return FileResponse(row["path"])
     raise HTTPException(404, "No such capture.")
 
@@ -1420,7 +1420,7 @@ def download_certificate() -> Any:
     Handy on iPhone: open this on the phone, install the profile, and trust it
     in Settings so Safari stops warning about Harmony.
     """
-    from fastapi.responses import FileResponse, JSONResponse
+    from .compat import FileResponse, JSONResponse
 
     path = network.CERT_PATH
     if not path.exists():

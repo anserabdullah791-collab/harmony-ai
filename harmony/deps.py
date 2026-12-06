@@ -35,9 +35,8 @@ from typing import Any, Dict, List, Tuple
 
 # (package name for pip, import names to try, why it matters)
 REQUIRED: List[Tuple[str, Tuple[str, ...], str]] = [
-    ("fastapi", ("fastapi",), "the web server itself"),
+    ("starlette", ("starlette",), "the web layer's transport"),
     ("uvicorn", ("uvicorn",), "runs the server"),
-    ("pydantic", ("pydantic",), "request models"),
     ("python-multipart", ("python_multipart", "multipart"), "file uploads, so the voice path"),
     ("httpx", ("httpx",), "every outbound web call"),
     ("numpy", ("numpy",), "audio, embeddings and the maps"),
@@ -46,6 +45,7 @@ REQUIRED: List[Tuple[str, Tuple[str, ...], str]] = [
 ]
 
 OPTIONAL: List[Tuple[str, Tuple[str, ...], str]] = [
+    ("fastapi", ("fastapi",), "the richer web layer, used when it installs"),
     ("python-dotenv", ("dotenv",), ".env support"),
     ("lxml", ("lxml",), "faster HTML parsing; the stdlib parser is used without it"),
     ("qrcode", ("qrcode",), "the QR code, laptop only"),

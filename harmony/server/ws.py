@@ -12,7 +12,7 @@ import asyncio
 import threading
 from typing import Any, Dict, List, Set
 
-from fastapi import WebSocket
+from .compat import WebSocket
 
 
 class ConnectionManager:

@@ -10,9 +10,9 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import FileResponse, JSONResponse
-from pydantic import BaseModel, Field
+from .compat import APIRouter, HTTPException, Request
+from .compat import FileResponse, JSONResponse
+from .compat import BaseModel, Field
 
 from .. import config
 from ..forge import coder, languages, llm, runner, templates, workspace

@@ -1,29 +1,27 @@
 # Harmony AI on Android through Termux.
 #
-# NO VERSION PINS ON PURPOSE. Termux ships a very new Python (3.14 on the iQOO),
-# and the pins that suit the MacBook are older than 3.14 support. pydantic 2.10
-# predates it, so pydantic-core tried to build from Rust source and failed after
-# the download. Leaving the versions open lets pip choose wheels that exist for
-# whatever Python is actually running.
+# NO fastapi AND NO pydantic, on purpose. This is the fix for the blocker he hit:
 #
-# Three things are missing compared with requirements.txt, each a real limit:
+#   installing build dependencies for pydantic-core did not run successfully.
+#   Target triple not supported by rustup: aarch64-unknown-linux-android
+#   error: metadata-generation-failed
 #
-#   onnxruntime  does not build on Termux (no bionic wheels), so the WeSpeaker
-#                speaker model cannot load. The phone's own fingerprint sensor is
-#                the lock instead, through WebAuthn.
-#   lxml         is a build risk on Termux. BeautifulSoup falls back to the
-#                stdlib HTML parser without it, which is slower but works.
-#   sgp4         is pure Python so it stays, but Atlas satellite passes are the
-#                first thing to feel slow on a phone CPU.
+# FastAPI needs pydantic, pydantic needs pydantic-core, and pydantic-core is Rust
+# with no wheel for cpython-314-aarch64-linux-android. Termux does ship its own
+# rust, so it can be compiled, but that is a large install and a long build that
+# can run out of memory on a phone. A worse foundation for an assistant that is
+# meant to live there.
 #
-# numpy and cryptography are NOT here: `pkg install python-numpy
-# python-cryptography` gives prebuilt versions, and pip would try to compile them.
-# install-termux.sh handles that, and the venv is created with
-# --system-site-packages so the venv can see them.
+# Instead the web layer imports harmony/server/compat.py, which uses FastAPI when
+# it is present (the MacBook) and a small Starlette-backed stand-in when it is not
+# (the phone). Starlette is pure Python, so it installs anywhere.
+#
+# Everything below is pure Python. numpy and cryptography are NOT listed: Termux
+# ships them prebuilt, and pip would try to compile them. The venv is created with
+# --system-site-packages so it can see them.
 
-fastapi>=0.115
+starlette>=0.40
 uvicorn>=0.34
-pydantic>=2.10
 python-dotenv>=1.0
 python-multipart>=0.0.20
 httpx>=0.28
