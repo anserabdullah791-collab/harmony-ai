@@ -1035,6 +1035,9 @@
       loadSounds().catch(() => {});
     }
 
+    if (name === "mind" && window.HarmonyMind) {
+      window.HarmonyMind.init();
+    }
     if (name === "apps" && window.HarmonyApps) {
       window.HarmonyApps.load().catch(() => {});
     }

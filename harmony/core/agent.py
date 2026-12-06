@@ -16,6 +16,7 @@ from typing import Any, Callable, Dict, List, Optional
 
 from .. import config
 from ..i18n import languages as i18n_languages
+from ..mind import get as get_mind
 from ..i18n import lexicon
 from ..security.audit import audit
 from ..security.guard import guard
@@ -74,6 +75,17 @@ class HarmonyAgent:
         self._awake = True
         self._emit("state", {"awake": True})
         audit.record("wake", detail="Harmony woken")
+
+        # Waking is when time catches up with her: mood settles toward baseline,
+        # drives move, and she notices how long she has been alone.
+        try:
+            mind = get_mind()
+            mind.state.tick()
+            line = mind.greet()
+            if line:
+                self._emit("spoken", {"text": line})
+        except Exception:
+            pass
 
     def sleep(self) -> None:
         self._awake = False
@@ -194,6 +206,16 @@ class HarmonyAgent:
             # Anything else clears the pending action and is parsed normally.
             guard.clear_pending()
 
+        # Her inner life gets first refusal on anything about herself, and
+        # registers what his words did to her before any work is attempted.
+        mind = get_mind()
+        appraisal_seen = mind.observe(text)
+
+        social = mind.social(text)
+        if social and social.get("reply"):
+            audit.record("mind", channel=channel, detail=social["reply"][:120])
+            return self._reply(text, "mind", channel, social["reply"])
+
         intent = brain.parse(text)
 
         if intent.kind == "chat":
@@ -207,12 +229,15 @@ class HarmonyAgent:
 
         if intent.kind == "unknown":
             language = str(config.get("language", "en-US"))
-            fallback = (
-                lexicon.reply("unknown", language)
-                if lexicon.base(language) != "en"
-                else personality.unknown()
-            )
-            return self._reply(text, "", channel, intent.reply or fallback)
+            if lexicon.base(language) != "en":
+                return self._reply(text, "", channel,
+                                   intent.reply or lexicon.reply("unknown", language))
+
+            # She thinks about it rather than shrugging. The deliberation
+            # engine decides between admitting ignorance and asking what he
+            # actually meant.
+            thought = mind.reply(text)
+            return self._reply(text, "mind", channel, thought["reply"])
 
         if intent.kind == "confirm":
             return self._reply(
@@ -274,6 +299,14 @@ class HarmonyAgent:
             payload={"skill": skill_name, "args": args, "ok": result.ok},
             ok=result.ok,
         )
+
+        # Doing something changes her. Success eases her, failure makes her
+        # want to be more careful next time.
+        try:
+            get_mind().after_action(skill_name, result.ok, result.message[:200])
+        except Exception:
+            pass
+
         return result
 
     def _finish(self, text: str, skill: str, result: SkillResult, channel: str) -> Dict[str, Any]:

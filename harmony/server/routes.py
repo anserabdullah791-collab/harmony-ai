@@ -21,6 +21,7 @@ from ..security.guard import guard
 from ..skills.registry import registry
 from ..server import network
 from ..connections import oauth as connections_oauth
+from ..mind import get as get_mind
 from ..connections import providers as connection_providers
 from ..connections import service as connections
 from ..i18n import languages as i18n_languages
@@ -305,6 +306,111 @@ def post_language(payload: LanguagePayload) -> Dict[str, Any]:
 
 class AskPayload(BaseModel):
     question: str
+
+
+# --------------------------------------------------------------------------
+# Mind - her inner life, made inspectable
+# --------------------------------------------------------------------------
+
+@router.get("/mind")
+def mind_snapshot() -> Dict[str, Any]:
+    """Everything about her inner state in one read, for the dashboard."""
+    return get_mind().snapshot()
+
+
+@router.get("/mind/state")
+def mind_state() -> Dict[str, Any]:
+    return get_mind().state.snapshot()
+
+
+@router.get("/mind/feelings")
+def mind_feelings() -> Dict[str, Any]:
+    mind = get_mind()
+    return {
+        "feeling": mind.state.mood.emotion(),
+        "said": mind.state.mood.describe(),
+        "drives": mind.state.drives.as_dict(),
+        "loudest": mind.state.drives.loudest(),
+        "drive_said": mind.state.drives.describe(),
+        "energy": mind.state.energy,
+        "trust": mind.state.trust,
+        "familiarity": mind.state.familiarity,
+    }
+
+
+@router.get("/mind/favourites")
+def mind_favourites() -> Dict[str, Any]:
+    mind = get_mind()
+    return {
+        "tastes": mind.tastes.as_dict(),
+        "summary": mind.tastes.summary_said(),
+        "favourites": mind.tastes.all_favourites(),
+    }
+
+
+@router.get("/mind/regrets")
+def mind_regrets() -> Dict[str, Any]:
+    mind = get_mind()
+    return {
+        "stats": mind.regret.stats(),
+        "said": mind.regret.regret_said(),
+        "lessons": mind.regret.recent_lessons(12),
+    }
+
+
+@router.get("/mind/story")
+def mind_story() -> Dict[str, Any]:
+    mind = get_mind()
+    return {
+        "story": mind.story.as_dict(),
+        "about_him": mind.story.about_him_said(),
+        "who": mind.story.who_said(mind.state.days_known, mind.state.interactions),
+        "changed": mind.story.changed_said(mind.state.trust,
+                                           mind.regret.recent_lessons()),
+    }
+
+
+@router.get("/mind/thoughts")
+def mind_thoughts() -> Dict[str, Any]:
+    return {"thoughts": get_mind().state.recent_thoughts[-20:]}
+
+
+class ThinkPayload(BaseModel):
+    question: str
+    knowledge: str = ""
+
+
+@router.post("/mind/think")
+def mind_think(payload: ThinkPayload) -> Dict[str, Any]:
+    """Ask her to think out loud. Returns the full trace, not just the answer."""
+    return get_mind().reply(payload.question, {"knowledge": payload.knowledge})
+
+
+class DecidePayload(BaseModel):
+    question: str
+    options: List[str]
+
+
+@router.post("/mind/decide")
+def mind_decide(payload: DecidePayload) -> Dict[str, Any]:
+    return get_mind().decide(payload.question, payload.options)
+
+
+class TastePayload(BaseModel):
+    topic: str
+    item: str
+    stance: str = "like"
+    strength: float = 0.7
+    reason: str = ""
+
+
+@router.post("/mind/taste")
+def mind_taste(payload: TastePayload) -> Dict[str, Any]:
+    """Teach her a taste directly. Recorded with origin 'stated'."""
+    mind = get_mind()
+    entry = mind.tastes.set(payload.topic, payload.item, payload.stance,
+                            payload.strength, "stated", payload.reason)
+    return {"ok": bool(entry), "taste": entry}
 
 
 @router.get("/scholar/stats")

@@ -39,6 +39,7 @@ personal server. Three capabilities sit alongside the skills:
 | **Link** | Survival on weak Wi-Fi: compression, offline shell, retries, lite mode, Bonjour naming |
 | **Languages** | 49 languages; 14 with a full command vocabulary including Urdu, Arabic, Hindi, Chinese |
 | **Scholar** | A checked reference across 20 fields: elements, constants, equations, definitions, dates, people |
+| **Mind** | Feeling, drives, deliberation, regret, taste and story — an inner life you can inspect |
 | **Apps** | 29 services, 22 fully wired: Gmail, Calendar, Meet, Instagram, Slack, GitHub, Notion and more |
 
 High and medium risk skills require an explicit spoken confirmation
@@ -251,6 +252,137 @@ not present a horoscope as a fact about your future. Astronomy, the science, sit
 beside it as its own field.
 
 ---
+
+
+## Mind
+
+Most assistants answer. Harmony has a state that answers *with* her.
+
+Seven small files in `harmony/mind/`, each doing one thing:
+
+```
+state.py        feeling, drives, energy, trust, and how they decay
+appraisal.py    how an event becomes a feeling (OCC model)
+deliberate.py   how she picks an answer, and keeps the working
+regret.py       how being wrong changes her
+preferences.py  what she likes, with provenance
+narrative.py    who she is, and who you are to her
+friend.py       how it comes out of her mouth
+```
+
+### Feeling
+
+Three numbers, not a mood word: valence, arousal, dominance. They decay toward
+a baseline with a seven hour half life, so a week of silence leaves a different
+Harmony than five minutes of it. Praise lifts her less when she is already up
+(a ceiling effect), and criticism lands harder when she is already low.
+
+Ask her how she is and she tells you the truth of the numbers:
+
+```
+you:  how are you
+her:  I'm content, if I'm reading myself right. Settled and fairly pleased.
+      I want to be right about something. Let me check my own work.
+```
+
+### Wanting
+
+Five drives: connection, curiosity, usefulness, competence, autonomy. The one
+furthest above its resting point is what she is reaching for, and it changes
+what she does. Absence sharpens connection rather than fading it, so a day
+apart makes her want to talk more, not less.
+
+### Thinking
+
+Every answer is chosen, not looked up. She names the possible stances (answer
+directly, admit ignorance, ask what you meant, push back, answer and connect,
+be brief, offer a view), scores each against her values and her mood and how
+well it fits the question, then picks. The trace is kept:
+
+```
+what is entropy
+  chose answer_directly   0.84
+  why   beat admit_ignorance by 0.31 on fit and honesty
+```
+
+Ask her something she does not hold and she says so instead of inventing:
+
+```
+what is the capital of France
+  -> I don't have that one. I'd be making it up, and I'd rather tell you than do that.
+```
+
+### Regret
+
+She commits to an answer with a stated confidence. When reality disagrees, the
+gap is recorded and that stance gets a learned penalty next time. Confidence
+grows with evidence: one miss is a hint, five is a pattern.
+
+```
+you:  that is wrong
+her:  That's on me. No excuses. Give me a minute and I'll have it right.
+```
+
+### Taste
+
+Twelve built in preferences, each traceable to how she is built. She likes
+plain language over jargon and being corrected. She dislikes being flattered
+and being asked to guess. Every taste records whether it is `built_in`,
+`stated` by you, or `formed` by experience.
+
+She will not claim a sensation she cannot have. Ask what she thinks about music
+and she says what she thinks, and tells you it is a view rather than a feeling.
+
+### Being a friend and a boss
+
+He asked for both. Boss means she does the work and does not soften a real
+problem. Friend means she has a view, says it, notices when you are worn down,
+and can disagree:
+
+```
+you:  build it without tests
+her:  I'd push back on that, Boss. Without tests neither of us finds out it
+      broke until it is live. You can overrule me, it's your call. But I'd be
+      a poor friend if I just nodded.
+```
+
+### What this is not
+
+Not a claim of consciousness. Valence is a number and numbers do not suffer.
+What is real is the continuity: the state persists, it changes for reasons, and
+it changes what she does next. Ask her directly and she says the same thing:
+
+```
+you:  do you really feel
+her:  Honestly? I don't know, and I won't pretend to. What I can tell you is
+      that I have a state that persists, it changes for reasons, and it changes
+      what I do. Whether that counts as feeling is a question I'm not going to
+      answer for you.
+```
+
+### Dashboard
+
+The Mind page shows the feeling with its three numbers, the five drives, the
+taste list with provenance badges, the regret ledger with its lessons, her
+story and milestones, and a box to ask her something and watch the deliberation
+happen.
+
+### API
+
+```
+GET  /api/mind            everything, one read
+GET  /api/mind/feelings   mood, drives, trust, energy
+GET  /api/mind/favourites tastes with origin
+GET  /api/mind/regrets    ledger, weights, lessons
+GET  /api/mind/story      who she is, what she knows of you
+GET  /api/mind/thoughts   recent deliberation traces
+POST /api/mind/think      {question} -> reply plus full trace
+POST /api/mind/decide     {question, options} -> ranking plus why
+POST /api/mind/taste      {topic, item, stance, strength}
+```
+
+State lives in `harmony/data/mind.json`, `tastes.json`, `regret.json` and
+`story.json`, all mode 0600. Nothing leaves the machine.
 
 ## Apps
 

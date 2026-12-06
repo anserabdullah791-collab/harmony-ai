@@ -46,6 +46,9 @@
       <button class="nav-item" data-view="voice">
         <span class="ico">◎</span> Voice
       </button>
+      <button class="nav-item" data-view="mind">
+        <span class="ico">◉</span> Mind
+      </button>
       <button class="nav-item" data-view="apps">
         <span class="ico">⧉</span> Apps
       </button>
@@ -246,6 +249,59 @@
 
 
     <!-- Apps -->
+    <section class="view" id="view-mind">
+      <div class="panel-head">
+        <h2>Mind</h2>
+        <p class="sub">What she feels, what she wants, what she likes, and what she got wrong. Every answer here is inspectable on purpose: a mind whose reasoning you cannot read is a mood you have to take on faith.</p>
+      </div>
+
+      <div class="card">
+        <div class="mind-feeling" id="mindFeeling"><p class="muted">Waking her up…</p></div>
+      </div>
+
+      <div class="card">
+        <h3 class="card-title">What she wants</h3>
+        <div class="mind-drives" id="mindDrives"></div>
+        <p class="mind-line" id="mindDriveSaid"></p>
+      </div>
+
+      <div class="card">
+        <h3 class="card-title">Think with her</h3>
+        <p class="sub" style="margin-bottom:12px">Ask something and see the working: which answers she considered, what each scored, and why the winner won.</p>
+        <div class="mind-ask">
+          <input id="mindQuestion" type="text" placeholder="what is entropy" autocomplete="off">
+          <button class="btn" id="mindAskBtn">Think</button>
+        </div>
+        <div class="mind-trace" id="mindTrace"></div>
+      </div>
+
+      <div class="card">
+        <h3 class="card-title">What she likes</h3>
+        <p class="mind-line" id="mindFavSaid"></p>
+        <div class="mind-tastes" id="mindTastes"></div>
+      </div>
+
+      <div class="card">
+        <h3 class="card-title">What she got wrong</h3>
+        <div class="mind-regret-stats" id="mindRegretStats"></div>
+        <p class="mind-line" id="mindRegretSaid"></p>
+        <div class="mind-lessons" id="mindLessons"></div>
+      </div>
+
+      <div class="card">
+        <h3 class="card-title">Who she is</h3>
+        <p class="mind-quote" id="mindWho"></p>
+        <p class="mind-line" id="mindChanged"></p>
+        <p class="mind-line" id="mindAboutHim"></p>
+        <div class="mind-milestones" id="mindMilestones"></div>
+      </div>
+
+      <div class="card">
+        <h3 class="card-title">Recent thoughts</h3>
+        <div class="mind-thoughts" id="mindThoughts"></div>
+      </div>
+    </section>
+
     <section class="view" id="view-apps">
       <div class="panel-head">
         <h2>Apps</h2>
@@ -695,6 +751,7 @@
 <script src="/static/link.js"></script>
 <script src="/static/knowledge.js"></script>
 <script src="/static/apps.js"></script>
+    <script src="/static/mind.js"></script>
 <script src="/static/app.js"></script>
 </body>
 </html>
