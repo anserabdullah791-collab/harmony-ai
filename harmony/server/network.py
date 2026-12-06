@@ -15,6 +15,7 @@ from __future__ import annotations
 import base64
 import io
 import ipaddress
+import platform
 import socket
 import subprocess
 from pathlib import Path
@@ -56,6 +57,31 @@ def all_local_ips() -> List[str]:
         pass
 
     return [ip for ip in found if not ip.startswith("127.")]
+
+
+def mdns_name() -> Optional[str]:
+    """
+    The Mac's Bonjour name, e.g. "abdullahs-macbook.local".
+
+    This is the answer to "any router". A LAN IP changes when the router hands
+    out a different lease, or when the boss joins a different network. The
+    .local name is resolved by mDNS on the local link itself, so it keeps
+    working across routers, DHCP changes and reconnects with no configuration.
+    """
+    if platform.system() != "Darwin":
+        return None
+
+    try:
+        out = subprocess.run(
+            ["scutil", "--get", "LocalHostName"],
+            capture_output=True, text=True, timeout=5,
+        ).stdout.strip()
+    except (subprocess.SubprocessError, FileNotFoundError, OSError):
+        return None
+
+    if not out:
+        return None
+    return out if out.endswith(".local") else f"{out}.local"
 
 
 def ensure_certificate() -> bool:
@@ -130,11 +156,16 @@ def access_info() -> Dict[str, Any]:
     scheme = "https" if tls else "http"
     lan_url = f"{scheme}://{ip}:{port}" if ip else None
 
+    host = mdns_name()
+    mdns_url = f"{scheme}://{host}:{port}" if host else None
+
     return {
         "lan_ip": ip,
         "port": port,
         "https": tls,
         "lan_url": lan_url,
+        "mdns_name": host,
+        "mdns_url": mdns_url,
         "local_url": f"{scheme}://localhost:{port}",
         "other_ips": all_local_ips(),
         "cert_path": str(CERT_PATH) if CERT_PATH.exists() else None,
@@ -179,6 +210,8 @@ def terminal_banner() -> str:
         "",
         f"  This Mac     {info['local_url']}",
     ]
+    if info.get("mdns_url"):
+        lines.append(f"  Any network  {info['mdns_url']}")
     if info["lan_url"]:
         lines.append(f"  Your phone   {info['lan_url']}")
         lines.append("")

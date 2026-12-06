@@ -17,6 +17,8 @@
     ws: null,
     reconnectTimer: null,
     voices: [],
+    sound: null,
+    sounds: [],
     recorder: null,
     locked: false,
     gate: null,
@@ -131,10 +133,14 @@
   }
 
   async function api(path, options = {}) {
-    const res = await fetch(path, {
-      headers: { "Content-Type": "application/json" },
-      ...options,
-    });
+    const headers = { "Content-Type": "application/json", ...(options.headers || {}) };
+    const init = { ...options, headers };
+
+    // link.js adds timeouts and retries so a weak connection pauses instead of
+    // freezing the interface.
+    const res = window.HarmonyLink
+      ? await window.HarmonyLink.request(path, init, { attempts: 3, timeout: 15000 })
+      : await fetch(path, init);
     if (!res.ok) {
       let detail = res.statusText;
       try {
@@ -194,16 +200,28 @@
     try {
       window.speechSynthesis.cancel();
       const utter = new SpeechSynthesisUtterance(text.slice(0, 900));
-      utter.rate = 1.02;
-      utter.pitch = 1.0;
-      const preferred = state.voices.find((v) =>
-        v.name.toLowerCase().includes("samantha")
-      );
+      const sound = state.sound || { rate: 178, pitch: 1.0, browser_hints: [] };
+
+      utter.rate = Math.min(2, Math.max(0.6, (sound.rate || 178) / 178));
+      utter.pitch = Math.min(2, Math.max(0, sound.pitch || 1));
+
+      const preferred = pickBrowserVoice(sound.browser_hints || []);
       if (preferred) utter.voice = preferred;
       utter.onstart = () => (state.speaking = true);
       utter.onend = () => (state.speaking = false);
       window.speechSynthesis.speak(utter);
     } catch (_) {}
+  }
+
+  function pickBrowserVoice(hints) {
+    if (!state.voices.length) return null;
+
+    for (const hint of hints) {
+      const needle = hint.toLowerCase();
+      const found = state.voices.find((voice) => voice.name.toLowerCase().includes(needle));
+      if (found) return found;
+    }
+    return null;
   }
 
   function loadBrowserVoices() {
@@ -214,6 +232,113 @@
   if (window.speechSynthesis) {
     loadBrowserVoices();
     window.speechSynthesis.onvoiceschanged = loadBrowserVoices;
+  }
+
+  // ── The five sounds ────────────────────────────────────
+  async function loadSounds() {
+    const grid = $("soundGrid");
+    if (!grid) return;
+
+    const data = await api("/api/voice/sounds");
+    state.sounds = data.sounds || [];
+
+    const selected = state.sounds.find((sound) => sound.id === data.selected);
+    state.sound = selected || state.sounds[0] || null;
+
+    grid.innerHTML = "";
+
+    state.sounds.forEach((sound) => {
+      const card = document.createElement("div");
+      card.className = "sound-card" + (sound.id === data.selected ? " on" : "");
+      card.dataset.sound = sound.id;
+
+      const meta = [];
+      if (sound.resolved_voice) {
+        meta.push(`<span>Voice <b>${escapeHtml(sound.resolved_voice)}</b></span>`);
+      } else {
+        meta.push('<span class="warn">Needs a voice download</span>');
+      }
+      meta.push(`<span>Speed <b>${sound.rate}</b></span>`);
+
+      card.innerHTML = `
+        <div class="sound-name"><span class="sound-wave">◗◗</span>${escapeHtml(sound.name)}</div>
+        <div class="sound-character">${escapeHtml(sound.character)}</div>
+        <div class="sound-desc">${escapeHtml(sound.description)}</div>
+        <div class="sound-meta">${meta.join("")}</div>
+        <button class="sound-play" title="Hear it">▶</button>
+      `;
+
+      if (sound.install_hint) card.title = sound.install_hint;
+
+      card.addEventListener("click", () => selectSound(sound.id));
+
+      const play = card.querySelector(".sound-play");
+      play.addEventListener("click", (event) => {
+        event.stopPropagation();
+        previewSound(sound, card);
+      });
+
+      grid.appendChild(card);
+    });
+
+    const note = $("soundNote");
+    if (note) {
+      note.textContent =
+        data.installed_voices > 0
+          ? `${data.installed_voices} voices are installed on this Mac. ${data.note}`
+          : "No macOS voices detected. Harmony will use the browser's own voice.";
+    }
+  }
+
+  async function selectSound(id) {
+    try {
+      const result = await api("/api/voice/sounds/select", {
+        method: "POST",
+        body: JSON.stringify({ id }),
+      });
+
+      document.querySelectorAll(".sound-card").forEach((card) => {
+        card.classList.toggle("on", card.dataset.sound === id);
+      });
+
+      const chosen = state.sounds.find((sound) => sound.id === id);
+      if (chosen) state.sound = chosen;
+
+      toast(`${result.name} is her voice now.`);
+      previewSound(chosen || { id, name: result.name }, null);
+    } catch (error) {
+      toast(error.message);
+    }
+  }
+
+  async function previewSound(sound, card) {
+    if (!sound) return;
+
+    if (card) {
+      card.classList.add("playing");
+      setTimeout(() => card.classList.remove("playing"), 3200);
+    }
+
+    try {
+      const result = await api("/api/voice/sounds/preview", {
+        method: "POST",
+        body: JSON.stringify({ id: sound.id }),
+      });
+
+      // On a Mac the OS voice speaks. Elsewhere, the browser does it.
+      if (!result.os_voice_used) {
+        speakInBrowser(result.text);
+      }
+    } catch (error) {
+      speakInBrowser(`This is ${sound.name}.`);
+    }
+  }
+
+  function escapeHtml(text) {
+    return String(text === undefined || text === null ? "" : text).replace(
+      /[&<>"']/g,
+      (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])
+    );
   }
 
   // ── Command dispatch ───────────────────────────────────
@@ -875,7 +1000,10 @@
       window.Atlas.deactivate();
     }
 
-    if (name === "voice") loadVoice().catch(() => {});
+    if (name === "voice") {
+      loadVoice().catch(() => {});
+      loadSounds().catch(() => {});
+    }
     if (name === "phone") loadAccess().catch(() => {});
     if (name === "settings") loadSettings().catch(() => {});
     if (name === "skills") loadSkills().catch(() => {});
@@ -1665,6 +1793,7 @@
 
     await loadVoice().catch(() => {});
     await loadAccess().catch(() => {});
+    await loadSounds().catch(() => {});
 
     const startView = window.location.hash.slice(1).split("?")[0];
     if (startView) switchView(startView);

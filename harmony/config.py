@@ -33,7 +33,10 @@ DEFAULT_CONFIG: Dict[str, Any] = {
 
     # Voice ----------------------------------------------------------------
     "voice_only": True,
+    "version": "1.4",
     "voice": "Samantha",
+    # Which of the five sounds Harmony speaks with. See harmony/voice/profiles.py
+    "voice_sound": "aria",
     "speech_rate": 175,
     "wake_word": "harmony",
     "require_wake_word": False,

@@ -1252,6 +1252,38 @@
     }
   }
 
+  /*
+   * Lite mode.
+   *
+   * On a weak link the expensive parts of the map are satellite imagery,
+   * the wind animation and the aircraft refresh. They are switched off
+   * automatically and can be turned back on by hand.
+   */
+  window.addEventListener("harmony:lite", (event) => {
+    const lite = Boolean(event.detail && event.detail.lite);
+    if (!state.map) return;
+
+    if (lite) {
+      ["img-viirs", "img-marble", "img-goes"].forEach((id) => {
+        if (state.toggles[id]) {
+          state.toggles[id] = false;
+          syncSwitch(id, false);
+          removeImagery(id);
+        }
+      });
+
+      ["wind", "flights"].forEach((id) => {
+        if (state.toggles[id]) {
+          state.toggles[id] = false;
+          syncSwitch(id, false);
+        }
+      });
+
+      clearWind();
+      if (state.flightMarkers) state.map.removeLayer(state.flightMarkers);
+    }
+  });
+
   window.Atlas = {
     init: init,
     deactivate: deactivate,

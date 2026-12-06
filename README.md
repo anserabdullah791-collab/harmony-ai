@@ -35,6 +35,8 @@ personal server. Three capabilities sit alongside the skills:
 | **Self** | Reads her own source, proposes a change, shows the diff, applies it safely |
 | **Fortress** | Rate limiting, token auth, LAN-only access, injection screening, secret scanning, tamper detection |
 | **Atlas** | Live world map: satellite imagery, weather, radar, aircraft, satellites, incidents, people |
+| **Voices** | Five selectable sounds, resolved against the voices installed on your Mac |
+| **Link** | Survival on weak Wi-Fi: compression, offline shell, retries, lite mode, Bonjour naming |
 
 High and medium risk skills require an explicit spoken confirmation
 (*"yes, do it"*) unless **Trust Mode** is enabled in the dashboard.
@@ -181,6 +183,72 @@ FastAPI server  -->  Voice gate  -->  Agent core  -->  Skills
 
 A spoken command travels: microphone → WAV → speaker embedding → compare with
 the enrolled voiceprint → only then does the transcript reach the agent.
+
+---
+
+## Her five sounds
+
+Harmony speaks with the Mac's own speech engine. A "sound" is not a download; it
+is a combination of which installed system voice to prefer, how fast to speak
+and how high the pitch sits.
+
+| Sound | Character | Voice on macOS | Speed |
+|---|---|---|---|
+| **Aria** | Warm and natural | Samantha | 178 |
+| **Sage** | Calm and low | Moira | 164 |
+| **Atlas** | Deep and steady | Daniel | 172 |
+| **Nova** | Bright and quick | Karen | 196 |
+| **Ember** | Close to home (South Asian English) | Rishi | 176 |
+
+Each sound carries a fallback chain, so it still speaks on a Mac where the
+first-choice voice was never downloaded. When a sound is running on a fallback,
+the dashboard says so instead of pretending. If none of its voices exist, the
+card tells you exactly which one to download and where.
+
+Choosing a sound is one tap on the Voice page. Tap the ▶ on a card to hear it
+first. The choice is saved to `harmony/config.json` as `voice_sound`.
+
+If a voice is missing: System Settings → Accessibility → Spoken Content →
+System Voice → Manage Voices. Nothing is fetched from the network.
+
+---
+
+## Link — surviving weak Wi-Fi
+
+The requirement was to work on very slow Wi-Fi, on any router. Harmony cannot
+make a weak signal strong, and does not claim to. She can make herself survive
+it, and be honest about what is wrong.
+
+### On any router
+
+A LAN address changes when the router hands out a new lease, and stops working
+on a different network. Harmony therefore also advertises the Mac's Bonjour
+name, for example `abdullahs-macbook.local`, which resolves on the local link
+itself. Same address at home, at the office, or on a hotspot. The certificate
+already covers `harmony.local` and every local IP.
+
+### On a slow link
+
+| Measure | What it does |
+|---|---|
+| **Compression** | Every response over 500 bytes is gzipped. Incident data drops from 39 KB to 9.6 KB, about 76 percent. |
+| **Offline shell** | A service worker keeps the interface on the phone, so it opens instantly instead of showing a blank page. |
+| **Tile cache** | Map tiles seen once are kept, capped at 400, so returning to familiar ground costs nothing. |
+| **Timeouts and retries** | No request is allowed to hang. Each one is aborted on a timer and retried with jitter. |
+| **Lite mode** | Turns itself on after two slow samples: satellite imagery, wind animation, aircraft refresh and the incident feed are dropped. |
+| **Live ping** | A tiny canary every 6 to 20 seconds, so the banner knows the difference between slow and gone. |
+| **Honest numbers** | The banner shows real milliseconds, not a spinner. |
+
+### Diagnosing it
+
+`GET /api/link/diagnose` walks the chain from the machine outwards: HTTPS,
+Wi-Fi address, stable name, listening port, internet, then each outside source
+Harmony depends on. Every failing check comes with the fix in plain words, so
+"the map is slow" becomes "Nominatim answered in 4.2 seconds" or "no internet,
+this is the router".
+
+`GET /api/link/probe?bytes=262144` sends a known payload so throughput can be
+measured rather than guessed.
 
 ---
 

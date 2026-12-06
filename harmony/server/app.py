@@ -15,6 +15,7 @@ from typing import Any, Dict
 import uvicorn
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -26,6 +27,7 @@ from ..selfmod import integrity
 from . import network
 from .atlas_routes import router as atlas_router
 from .forge_routes import router as forge_router
+from .link_routes import router as link_router
 from .routes import router
 from .ws import manager
 
@@ -36,6 +38,10 @@ app = FastAPI(
     description="Abdullah Anser's personal voice assistant.",
     version="1.0.0",
 )
+
+# Compress everything worth compressing. On a slow link a JSON payload of
+# incidents and a 145 KB script both shrink by roughly four fifths.
+app.add_middleware(GZipMiddleware, minimum_size=500, compresslevel=6)
 
 app.add_middleware(
     CORSMiddleware,
@@ -80,6 +86,7 @@ async def fortify(request: Any, call_next: Any) -> Any:
 app.include_router(router)
 app.include_router(forge_router)
 app.include_router(atlas_router)
+app.include_router(link_router)
 
 
 @app.on_event("startup")
@@ -151,13 +158,51 @@ def serve_dashboard() -> Any:
     return FileResponse(index)
 
 
+@app.get("/sw.js", include_in_schema=False)
+def serve_service_worker() -> Any:
+    """
+    The service worker has to live at the root, otherwise it can only control
+    files under /static and the app shell would not be cached.
+    """
+    worker = DASHBOARD_DIR / "sw.js"
+    if not worker.exists():
+        return JSONResponse({"error": "Service worker missing."}, status_code=404)
+
+    return FileResponse(
+        worker,
+        media_type="application/javascript",
+        headers={"Cache-Control": "no-cache", "Service-Worker-Allowed": "/"},
+    )
+
+
 @app.get("/health")
 def health() -> Dict[str, Any]:
     return {"ok": True, "assistant": config.get("assistant_name", "Harmony")}
 
 
+class CachedStatic(StaticFiles):
+    """
+    Static files with cache lifetimes that match how often they change.
+
+    Leaflet is vendored at a fixed version, so it can be cached hard. Harmony's
+    own scripts change with every update, so they are revalidated. Getting this
+    wrong on a slow link means either a stale interface or a full re-download
+    on every visit.
+    """
+
+    async def get_response(self, path: str, scope: Any) -> Any:
+        response = await super().get_response(path, scope)
+
+        if path.startswith("vendor/"):
+            response.headers["Cache-Control"] = "public, max-age=2592000, immutable"
+        else:
+            response.headers["Cache-Control"] = "no-cache"
+
+        return response
+
+
 if DASHBOARD_DIR.exists():
-    app.mount("/static", StaticFiles(directory=str(DASHBOARD_DIR)), name="static")
+    app.mount("/static", CachedStatic(directory=str(DASHBOARD_DIR)), name="static")
 
 
 def run() -> None:

@@ -169,6 +169,16 @@
         <p class="sub">Harmony opens for one voice: yours. Enrol it once, then nobody else can command her.</p>
       </div>
 
+
+      <div class="card" id="soundsCard">
+        <h3>Her voice — five sounds</h3>
+        <p class="hint">Pick the one you want her to speak with. Tap a card to hear it, then select it.</p>
+        <div class="sound-grid" id="soundGrid">
+          <p class="muted">Reading the voices installed on your Mac…</p>
+        </div>
+        <p class="hint" id="soundNote" style="margin-top:12px"></p>
+      </div>
+
       <div class="gate-card" id="gateCard">
         <div class="gate-status">
           <span class="gate-icon" id="gateIcon">◎</span>
@@ -555,10 +565,18 @@
   </main>
 </div>
 
+<div class="link-banner" id="linkBanner" hidden>
+  <span class="link-dot" id="linkDot"></span>
+  <span class="link-text" id="linkText">Checking connection…</span>
+  <button class="link-lite" id="linkLiteBtn" hidden>Lite mode</button>
+  <button class="link-x" id="linkDismiss" title="Dismiss">×</button>
+</div>
+
 <div class="toast" id="toast"></div>
 
 <script src="/static/vendor/leaflet.js"></script>
 <script src="/static/atlas.js"></script>
+<script src="/static/link.js"></script>
 <script src="/static/app.js"></script>
 </body>
 </html>

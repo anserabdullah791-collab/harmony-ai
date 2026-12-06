@@ -8,7 +8,7 @@ unless it arrives as a voice transcript through /api/command.
 from __future__ import annotations
 
 import os
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel, Field
@@ -20,7 +20,7 @@ from ..security.audit import audit
 from ..security.guard import guard
 from ..skills.registry import registry
 from ..server import network
-from ..voice import speaker
+from ..voice import profiles, speaker
 from ..voice.audio import AudioError, decode_wav
 from ..voice.download_model import main as download_model
 from ..voice.wakeword import describe as wake_description
@@ -95,6 +95,66 @@ def post_command(payload: CommandPayload) -> Dict[str, Any]:
         result["os_voice_used"] = used_os_voice
 
     return result
+
+
+# ---------------------------------------------------------------------------
+# The five sounds
+# ---------------------------------------------------------------------------
+
+class SoundSelectPayload(BaseModel):
+    id: str
+
+
+class SoundPreviewPayload(BaseModel):
+    id: str
+    text: Optional[str] = None
+
+
+@router.get("/voice/sounds")
+def get_voice_sounds() -> Dict[str, Any]:
+    """The five sounds, marked with what each will actually sound like here."""
+    installed = speaker.available_voices()
+    selected = profiles.get(config.get("voice_sound"))
+
+    return {
+        "ok": True,
+        "selected": selected["id"],
+        "installed_voices": len(installed),
+        "sounds": [profiles.describe(profile, installed) for profile in profiles.all_profiles()],
+        "note": (
+            "Each sound picks the best voice installed on this Mac. If a preferred "
+            "voice is missing, Harmony uses the next one that exists and says so."
+        ),
+    }
+
+
+@router.post("/voice/sounds/select")
+def post_voice_sound(payload: SoundSelectPayload) -> Dict[str, Any]:
+    """Choose which of the five sounds Harmony speaks with."""
+    if not profiles.exists(payload.id):
+        raise HTTPException(status_code=400, detail="That is not one of the five sounds.")
+
+    merged = config.save_config({"voice_sound": payload.id})
+    audit.record("voice_sound_changed", channel="dashboard", detail=payload.id)
+
+    selected = profiles.get(payload.id)
+    resolved = profiles.resolve_mac_voice(selected, speaker.available_voices())
+
+    return {
+        "ok": True,
+        "selected": payload.id,
+        "name": selected["name"],
+        "voice": resolved,
+        "settings": {k: v for k, v in merged.items() if k != "audit_log_path"},
+    }
+
+
+@router.post("/voice/sounds/preview")
+def post_voice_sound_preview(payload: SoundPreviewPayload) -> Dict[str, Any]:
+    """Say one line in a sound without changing the selection."""
+    if not profiles.exists(payload.id):
+        raise HTTPException(status_code=400, detail="That is not one of the five sounds.")
+    return speaker.preview(payload.id, payload.text)
 
 
 @router.post("/speak")
@@ -175,6 +235,7 @@ def put_settings(payload: SettingsPayload) -> Dict[str, Any]:
     allowed = {
         "owner_name", "assistant_name", "personality", "voice_only", "voice",
         "speech_rate", "wake_word", "require_wake_word", "listen_timeout_seconds",
+        "voice_sound",
         "speak_responses", "trust_mode", "confirm_risky_actions",
         "confirmation_window_seconds", "max_command_length",
         "terminal_timeout_seconds", "skills", "download_dir", "workspace_dir",
