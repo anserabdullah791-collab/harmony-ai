@@ -19,6 +19,9 @@ from typing import Any, Dict, Optional
 import httpx
 
 from .. import config
+from ..i18n import languages as i18n_languages
+from ..i18n import lexicon
+from ..scholar import knowledge as scholar
 from . import personality
 
 
@@ -94,6 +97,65 @@ FORGET_PATTERNS = [
 ]
 
 
+
+# A lexicon intent is a language-independent idea. This maps it onto the skill
+# and arguments that actually carry it out.
+_INTENT_ACTIONS: Dict[str, tuple] = {
+    "time": ("system", {"action": "time"}),
+    "date": ("system", {"action": "time"}),
+    "battery": ("system", {"action": "battery"}),
+    "lock": ("system", {"action": "lock"}),
+    "volume_up": ("system", {"action": "volume_up"}),
+    "volume_down": ("system", {"action": "volume_down"}),
+    "mute": ("system", {"action": "mute"}),
+    "screenshot": ("system", {"action": "screenshot"}),
+    "sleep": ("system", {"action": "sleep"}),
+    "weather": ("atlas", {"action": "weather", "place": ""}),
+    "search": ("google_search", {"query": ""}),
+}
+
+
+def _language_intent(text: str, language: str) -> Optional[Intent]:
+    """
+    Match the utterance against the command vocabulary of the chosen language.
+
+    English patterns are tried as well, because the boss mixes languages inside
+    one sentence and a missed command is worse than a permissive match.
+    """
+    found = lexicon.detect_intent(text, language)
+    if not found:
+        return None
+
+    if found in ("yes", "no", "thanks", "greet", "help", "status"):
+        return Intent(
+            kind="chat",
+            reply=lexicon.reply(found, language, name=config.get("owner_name", "Boss")),
+            description=f"{found} in {language}",
+        )
+
+    if found in ("remember", "forget"):
+        return Intent(
+            kind="action", skill="memory",
+            args={"action": found, "text": text},
+            description=f"{found} in {language}",
+        )
+
+    mapped = _INTENT_ACTIONS.get(found)
+    if not mapped:
+        return None
+
+    skill_name, args = mapped
+    args = dict(args)
+
+    if found == "search":
+        stripped = _strip_leading_verbs(text)
+        args["query"] = stripped or text
+
+    return Intent(
+        kind="action", skill=skill_name, args=args,
+        description=f"{found} in {language}", confidence=0.9,
+    )
+
 def parse_rules(raw: str) -> Intent:
     """Deterministic intent parsing with no network calls."""
     text = raw.strip()
@@ -101,6 +163,12 @@ def parse_rules(raw: str) -> Intent:
         return Intent(kind="unknown", reply=personality.unknown())
 
     lowered = text.lower()
+
+    language = str(config.get("language", "en-US"))
+    if lexicon.base(language) != "en":
+        spoken_intent = _language_intent(raw, language)
+        if spoken_intent:
+            return spoken_intent
 
     # --- conversational, no action -------------------------------------
     if re.match(r"^(hi|hello|hey|good\s+(morning|afternoon|evening)|salaam|salam|assalam)", lowered):
@@ -253,6 +321,45 @@ def parse_rules(raw: str) -> Intent:
                     args={"url": url},
                     description=f"Reading {url}",
                 )
+
+    # --- apps: mail, calendar, chat ---------------------------------------
+    if re.search(r"\b(what|which)\s+apps?\s+(are\s+)?connected\b|\bconnected apps\b", lowered):
+        return Intent(kind="action", skill="apps", args={"action": "status"},
+                      description="Checking connected apps")
+
+    if re.search(r"\b(any\s+new\s+(mail|email)|check\s+(my\s+)?(mail|email|inbox)|unread\s+(mail|email))\b", lowered):
+        return Intent(kind="action", skill="apps",
+                      args={"action": "list", "provider": "gmail", "params": {"limit": 5}},
+                      description="Checking your mail")
+
+    if re.search(r"\b(what(?:'s|\s+is)\s+on\s+my\s+calendar|my\s+schedule|any\s+meetings?\s+today|what(?:'s|\s+is)\s+my\s+day)\b", lowered):
+        return Intent(kind="action", skill="apps",
+                      args={"action": "today", "provider": "gcal", "params": {"limit": 5}},
+                      description="Checking your calendar")
+
+    if re.search(r"\b(github\s+(repos|repositories)|my\s+repos)\b", lowered):
+        return Intent(kind="action", skill="apps",
+                      args={"action": "repos", "provider": "github", "params": {"limit": 10}},
+                      description="Listing your repositories")
+
+    if re.search(r"\b(what(?:'s|\s+is)\s+playing|now\s+playing|spotify)\b", lowered):
+        return Intent(kind="action", skill="apps",
+                      args={"action": "now_playing", "provider": "spotify", "params": {}},
+                      description="Checking what is playing")
+
+    # --- scholar: questions Harmony can actually answer -------------------
+    # This sits before the web search rule, otherwise "what is entropy" would
+    # be sent to Google when the answer is already on the machine.
+    if re.match(r"^\s*(what|who|when|where|why|how|define|explain|tell me about|formula)\b", lowered):
+        found = scholar.answer(raw)
+        if found:
+            return Intent(
+                kind="scholar",
+                reply=found["text"],
+                args={"domain": found.get("domain", ""), "kind": found.get("kind", ""),
+                      "title": found.get("title", ""), "source": found.get("source", "")},
+                description=f"Scholar: {found.get('title', '')}",
+            )
 
     # --- search ---------------------------------------------------------
     for pattern in SEARCH_PATTERNS:

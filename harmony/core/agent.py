@@ -15,6 +15,8 @@ import time
 from typing import Any, Callable, Dict, List, Optional
 
 from .. import config
+from ..i18n import languages as i18n_languages
+from ..i18n import lexicon
 from ..security.audit import audit
 from ..security.guard import guard
 from ..skills.base import SkillResult
@@ -197,8 +199,20 @@ class HarmonyAgent:
         if intent.kind == "chat":
             return self._reply(text, "", channel, intent.reply or personality.greeting())
 
+        if intent.kind == "scholar":
+            audit.record("scholar_answer", channel=channel,
+                         detail=(intent.args or {}).get("title", "") or text)
+            return self._reply(text, "scholar", channel,
+                               intent.reply or personality.unknown())
+
         if intent.kind == "unknown":
-            return self._reply(text, "", channel, intent.reply or personality.unknown())
+            language = str(config.get("language", "en-US"))
+            fallback = (
+                lexicon.reply("unknown", language)
+                if lexicon.base(language) != "en"
+                else personality.unknown()
+            )
+            return self._reply(text, "", channel, intent.reply or fallback)
 
         if intent.kind == "confirm":
             return self._reply(

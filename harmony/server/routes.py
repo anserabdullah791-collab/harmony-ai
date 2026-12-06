@@ -20,6 +20,13 @@ from ..security.audit import audit
 from ..security.guard import guard
 from ..skills.registry import registry
 from ..server import network
+from ..connections import oauth as connections_oauth
+from ..connections import providers as connection_providers
+from ..connections import service as connections
+from ..i18n import languages as i18n_languages
+from ..i18n import lexicon
+from ..scholar import domains as scholar_domains
+from ..scholar import knowledge as scholar
 from ..voice import profiles, speaker
 from ..voice.audio import AudioError, decode_wav
 from ..voice.download_model import main as download_model
@@ -95,6 +102,252 @@ def post_command(payload: CommandPayload) -> Dict[str, Any]:
         result["os_voice_used"] = used_os_voice
 
     return result
+
+
+# ---------------------------------------------------------------------------
+# Apps — real OAuth connections
+# ---------------------------------------------------------------------------
+
+class CredentialsPayload(BaseModel):
+    group: str
+    client_id: str
+    client_secret: str = ""
+
+
+class TokenPayload(BaseModel):
+    token: str
+
+
+class ActionPayload(BaseModel):
+    action: str
+    params: Dict[str, Any] = {}
+
+
+@router.get("/connections")
+def get_connections() -> Dict[str, Any]:
+    """Every app, with its real connection state. Never returns a token."""
+    return connections.list_apps()
+
+
+@router.post("/connections/{provider_id}/start")
+def post_connection_start(provider_id: str) -> Dict[str, Any]:
+    """Begin a login and return the URL the browser should open."""
+    try:
+        started = connections.start_oauth(provider_id)
+    except connections_oauth.ConnectionError_ as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+
+    audit.record("connection_started", channel="dashboard", detail=provider_id)
+    return {"ok": True, **started}
+
+
+@router.get("/connections/callback", include_in_schema=False)
+def connection_callback(code: str = "", state: str = "", error: str = "") -> Any:
+    """
+    Where the provider sends the browser back.
+
+    Returns a small page rather than JSON, because a person is looking at it.
+    """
+    from fastapi.responses import HTMLResponse
+
+    def page(title: str, body: str, tone: str) -> HTMLResponse:
+        colour = {"ok": "#6fe09a", "bad": "#ff8b8b"}.get(tone, "#9fb6ff")
+        return HTMLResponse(f"""<!doctype html>
+<html><head><meta charset="utf-8"><title>{title}</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+ body{{margin:0;min-height:100vh;display:grid;place-items:center;
+      background:#0c0f17;color:#e6ecfa;font:15px/1.6 -apple-system,system-ui,sans-serif}}
+ .card{{max-width:420px;padding:34px 30px;border-radius:16px;
+       background:rgba(255,255,255,0.035);border:1px solid rgba(255,255,255,0.1);text-align:center}}
+ h1{{font-size:19px;margin:0 0 10px;color:{colour}}}
+ p{{margin:0;color:#9aa5bd;font-size:13.5px}}
+ a{{display:inline-block;margin-top:20px;color:#9fb6ff;text-decoration:none;font-size:13px}}
+</style></head><body><div class="card">
+<h1>{title}</h1><p>{body}</p>
+<a href="/#apps">Back to Harmony</a>
+</div></body></html>""")
+
+    if error:
+        return page("Not connected", f"The provider said: {error}", "bad")
+
+    if not code or not state:
+        return page("Not connected", "The provider did not send a code.", "bad")
+
+    try:
+        result = connections.finish_oauth(code, state)
+    except connections_oauth.ConnectionError_ as exc:
+        audit.record("connection_failed", channel="dashboard", ok=False, detail=str(exc))
+        return page("Not connected", str(exc), "bad")
+
+    audit.record("connection_established", channel="dashboard", detail=result["provider"])
+    account = f" as {result['account']}" if result.get("account") else ""
+    return page("Connected", f"{result['name']}{account} is now connected to Harmony.", "ok")
+
+
+@router.post("/connections/credentials")
+def post_connection_credentials(payload: CredentialsPayload) -> Dict[str, Any]:
+    """Save an app registration the boss created himself."""
+    try:
+        result = connections.save_credentials(
+            payload.group, payload.client_id, payload.client_secret
+        )
+    except connections_oauth.ConnectionError_ as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+
+    audit.record("connection_credentials_saved", channel="dashboard", detail=payload.group)
+    return result
+
+
+@router.post("/connections/{provider_id}/token")
+def post_connection_token(provider_id: str, payload: TokenPayload) -> Dict[str, Any]:
+    """Save a pasted token for a bot or API key."""
+    try:
+        result = connections.save_token(provider_id, payload.token)
+    except connections_oauth.ConnectionError_ as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+
+    audit.record("connection_token_saved", channel="dashboard", detail=provider_id)
+    return result
+
+
+@router.post("/connections/{provider_id}/disconnect")
+def post_connection_disconnect(provider_id: str) -> Dict[str, Any]:
+    try:
+        result = connections.disconnect(provider_id)
+    except connections_oauth.ConnectionError_ as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+
+    audit.record("connection_removed", channel="dashboard", detail=provider_id)
+    return result
+
+
+@router.post("/connections/{provider_id}/test")
+def post_connection_test(provider_id: str) -> Dict[str, Any]:
+    return connections.test(provider_id)
+
+
+@router.post("/connections/{provider_id}/action")
+def post_connection_action(provider_id: str, payload: ActionPayload) -> Dict[str, Any]:
+    """Run one action inside a connected app."""
+    from ..connections import actions as connection_actions
+
+    try:
+        result = connections.run(provider_id, payload.action, payload.params)
+    except connection_actions.ActionError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+
+    audit.record("connection_action", channel="dashboard",
+                 detail=f"{provider_id}.{payload.action}")
+    return result
+
+
+# ---------------------------------------------------------------------------
+# Languages
+# ---------------------------------------------------------------------------
+
+class LanguagePayload(BaseModel):
+    code: str
+
+
+@router.get("/i18n/languages")
+def get_languages() -> Dict[str, Any]:
+    """Every language Harmony knows about, with what she can do in each."""
+    installed = speaker.available_voices()
+    current = str(config.get("language", "en-US"))
+
+    entries = []
+    for language in i18n_languages.all_languages():
+        described = i18n_languages.describe(language["code"], installed)
+        covered = lexicon.coverage(language["code"])
+        described["tier"] = covered["tier"]
+        described["coverage_label"] = covered["label"]
+        described["intent_count"] = covered["count"]
+        described["selected"] = described["code"] == current
+        entries.append(described)
+
+    return {
+        "ok": True,
+        "selected": current,
+        "count": len(entries),
+        "languages": entries,
+        "tier_one": lexicon.TIER_ONE,
+        "note": (
+            "Twelve languages have a full command vocabulary. The rest understand "
+            "greetings and the core words, and fall back to English for anything else. "
+            "Harmony says which language she is listening in rather than guessing."
+        ),
+    }
+
+
+@router.post("/i18n/select")
+def post_language(payload: LanguagePayload) -> Dict[str, Any]:
+    """Choose the language Harmony listens and replies in."""
+    if not i18n_languages.exists(payload.code):
+        raise HTTPException(status_code=400, detail="That language is not in the list.")
+
+    language = i18n_languages.get(payload.code)
+    merged = config.save_config({"language": language["code"]})
+    audit.record("language_changed", channel="dashboard", detail=language["code"])
+
+    return {
+        "ok": True,
+        "selected": language["code"],
+        "language": language,
+        "coverage": lexicon.coverage(language["code"]),
+        "settings": {k: v for k, v in merged.items() if k != "audit_log_path"},
+    }
+
+
+# ---------------------------------------------------------------------------
+# Scholar
+# ---------------------------------------------------------------------------
+
+class AskPayload(BaseModel):
+    question: str
+
+
+@router.get("/scholar/stats")
+def get_scholar_stats() -> Dict[str, Any]:
+    return {"ok": True, "stats": scholar.stats(), "domains": scholar_domains.count()}
+
+
+@router.get("/scholar/domains")
+def get_scholar_domains() -> Dict[str, Any]:
+    return {
+        "ok": True,
+        "domains": [
+            {**domain, "figures": scholar_domains.figures_in(domain["id"])}
+            for domain in scholar_domains.all_domains()
+        ],
+    }
+
+
+@router.get("/scholar/search")
+def get_scholar_search(q: str = "") -> Dict[str, Any]:
+    return {"ok": True, **scholar.search(q)}
+
+
+@router.post("/scholar/ask")
+def post_scholar_ask(payload: AskPayload) -> Dict[str, Any]:
+    """Answer a question from the reference, or say plainly that it is not there."""
+    question = (payload.question or "").strip()
+    if not question:
+        raise HTTPException(status_code=400, detail="Ask me something.")
+
+    found = scholar.answer(question)
+    if not found:
+        return {
+            "ok": False,
+            "answered": False,
+            "question": question,
+            "spoken": (
+                "That one is not in my reference. I would be guessing, so I will not."
+            ),
+        }
+
+    audit.record("scholar_answer", channel="dashboard", detail=found.get("title", ""))
+    return {"ok": True, "answered": True, "question": question, **found}
 
 
 # ---------------------------------------------------------------------------
@@ -235,7 +488,7 @@ def put_settings(payload: SettingsPayload) -> Dict[str, Any]:
     allowed = {
         "owner_name", "assistant_name", "personality", "voice_only", "voice",
         "speech_rate", "wake_word", "require_wake_word", "listen_timeout_seconds",
-        "voice_sound",
+        "voice_sound", "language",
         "speak_responses", "trust_mode", "confirm_risky_actions",
         "confirmation_window_seconds", "max_command_length",
         "terminal_timeout_seconds", "skills", "download_dir", "workspace_dir",

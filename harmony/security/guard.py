@@ -136,6 +136,20 @@ class Guard:
             if action in safe_actions:
                 return Risk.LOW
 
+        if skill_name == "apps":
+            # Reading mail, a calendar or a repo list changes nothing, so it
+            # should not interrupt the boss with a confirmation prompt. Sending,
+            # posting and publishing still do.
+            action = str(args.get("action", "")).lower()
+            read_only = {
+                "status", "list", "search", "read", "today", "upcoming",
+                "repos", "issues", "notifications", "commits", "channels",
+                "history", "me", "guilds", "profile", "media", "now_playing",
+                "tasks", "unread_count", "freebusy",
+            }
+            if action in read_only:
+                return Risk.LOW
+
         if skill_name == "terminal":
             command = str(args.get("command", "")).strip()
             read_only_prefixes = (

@@ -37,6 +37,9 @@ personal server. Three capabilities sit alongside the skills:
 | **Atlas** | Live world map: satellite imagery, weather, radar, aircraft, satellites, incidents, people |
 | **Voices** | Five selectable sounds, resolved against the voices installed on your Mac |
 | **Link** | Survival on weak Wi-Fi: compression, offline shell, retries, lite mode, Bonjour naming |
+| **Languages** | 49 languages; 14 with a full command vocabulary including Urdu, Arabic, Hindi, Chinese |
+| **Scholar** | A checked reference across 20 fields: elements, constants, equations, definitions, dates, people |
+| **Apps** | 29 services, 22 fully wired: Gmail, Calendar, Meet, Instagram, Slack, GitHub, Notion and more |
 
 High and medium risk skills require an explicit spoken confirmation
 (*"yes, do it"*) unless **Trust Mode** is enabled in the dashboard.
@@ -183,6 +186,140 @@ FastAPI server  -->  Voice gate  -->  Agent core  -->  Skills
 
 A spoken command travels: microphone → WAV → speaker embedding → compare with
 the enrolled voiceprint → only then does the transcript reach the agent.
+
+---
+
+## Languages
+
+Harmony listens and replies in the language you choose. Coverage is tiered and
+declared, because writing fluent command vocabularies for fifty languages is not
+something that can be done well, and a half-translated list would make her look
+like she understands Urdu when she only recognises the word "time".
+
+| Tier | Languages | What works |
+|---|---|---|
+| **1** | Urdu, English (US and UK), Hindi, Punjabi, Bengali, Arabic, Persian, Turkish, Spanish, French, German, Chinese (Simplified and Traditional) | 19 commands each, plus replies in that language |
+| **2** | The other 35, from Pashto and Sindhi to Swahili, Korean and Finnish | Greeting, thanks, stop, help, yes and no. English for everything else |
+
+Switching is one tap on the Languages page. The browser's speech recognition
+follows immediately, right-to-left languages flip the console, and the choice is
+saved as `language` in `harmony/config.json`.
+
+When a command misses, Harmony does not guess. She says which language she is
+listening in, so "I did not understand" never means "I was listening to the wrong
+language all along".
+
+### Honest limits
+
+Her five voices speak English. macOS has no Urdu speech voice by default, so an
+Urdu conversation is text and recognition, with replies spoken in the nearest
+installed voice. The Languages page marks every language with whether a voice is
+actually installed and names the one to download.
+
+---
+
+## Scholar
+
+Twenty fields, and a reference that is checked rather than generated.
+
+| Data | Count |
+|---|---|
+| Fields | 20 (history, physics, chemistry, biology, ecology, engineering, psychology, astronomy, mathematics, medicine, economics, philosophy, law, computing, linguistics, geography, political science, anthropology, neuroscience, astrology as tradition) |
+| Elements | All 118, with symbol, atomic number, standard atomic weight, category |
+| Physical constants | 34, from CODATA and the IAU, with units |
+| Equations | 66, with what each one actually says in plain words |
+| Definitions | 154 terms across every field |
+| Dated events | 54, from the Big Bang to the first black hole image |
+| People | 63, with the thing each is actually known for |
+| Zodiac | 12 signs, labelled as tradition |
+
+### What she will not do
+
+She will not answer outside her reference. Ask "what is the capital of France"
+and she says it is not in her reference and that she would be guessing, because
+she would be. That is the difference between a scholar and a confident liar.
+
+When a language model is configured in Settings, it takes over for anything the
+reference cannot answer, and the reply says which one answered.
+
+### Astrology, stated plainly
+
+Astrology is included because it was asked for, and it is labelled for what it is:
+a cultural and historical tradition with a real record going back to Babylonian
+astronomy. Harmony explains the signs, their dates and their symbolism. She will
+not present a horoscope as a fact about your future. Astronomy, the science, sits
+beside it as its own field.
+
+---
+
+## Apps
+
+Real connections, not buttons that pretend.
+
+Harmony runs on your MacBook, not on a server we control. That is the point of
+her, and it has one consequence worth stating clearly: **there is no shared
+client secret to ship.** Each provider needs an app registration you own, and its
+secret stays on your machine. Pretending otherwise would mean either faking
+connections or shipping a secret anyone could extract.
+
+### What is connected
+
+| Category | Apps |
+|---|---|
+| **Mail** | Gmail, Outlook |
+| **Calendar** | Google Calendar, Microsoft Calendar |
+| **Meetings** | Google Meet, Zoom, Teams (catalogued) |
+| **Chat** | Slack, Discord, Telegram, WhatsApp (catalogued) |
+| **Social** | Instagram, X, LinkedIn, Reddit, Facebook (catalogued), TikTok (catalogued) |
+| **Work** | GitHub, Notion, Linear, Todoist, Trello (catalogued) |
+| **Files** | Google Drive, Dropbox |
+| **Tasks** | Google Tasks, Todoist |
+| **Media** | YouTube, Spotify |
+| **Maps and money** | Google Maps (catalogued), Stripe (catalogued) |
+
+29 services, 22 fully wired. "Wired" means `actions.py` can actually call the API.
+The rest carry their endpoints and are marked **not wired** on the card, so a
+green tick always means something works.
+
+### Setting up Google, once
+
+1. Open Google Cloud Console, create a project, and enable Gmail, Calendar, Drive,
+   Tasks and Meet.
+2. Create an OAuth client of type **Web application**.
+3. Add this exact redirect URI:
+
+```
+https://localhost:8420/api/connections/callback
+```
+
+4. Paste the client ID and secret into the Apps page and press Save Google.
+5. Press Connect on Gmail, Calendar or any other Google app.
+
+Microsoft is the same shape, through Entra ID. Instagram needs a Meta app with a
+Business account linked to a Facebook Page; reading your own media works
+immediately, publishing needs Meta's app review, and the card says so rather than
+failing silently.
+
+### Security
+
+| Concern | What is done |
+|---|---|
+| **PKCE** | Every login uses a per-attempt verifier whose SHA-256 challenge is sent instead. An intercepted code is useless without it. |
+| **State** | Single use, ten-minute expiry, discarded after use. A replayed callback cannot connect an account. |
+| **Token storage** | Access and refresh tokens go to the **macOS Keychain**, encrypted at rest. The Apps page reports the actual backend, so you are never told "encrypted" when it is only file permissions. |
+| **App secrets** | Client IDs and secrets live in `harmony/data/connections.json`, mode 0600. |
+| **Audit** | Every connect, disconnect and action is recorded in the audit log. |
+| **No guessing** | An action is refused unless the app is connected and the action is declared. |
+
+### By voice
+
+```
+"what apps are connected"
+"any new email"
+"what is on my calendar"
+"my repos"
+"what is playing"
+```
 
 ---
 

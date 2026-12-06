@@ -19,6 +19,7 @@
     voices: [],
     sound: null,
     sounds: [],
+    language: "en-US",
     recorder: null,
     locked: false,
     gate: null,
@@ -224,6 +225,9 @@
     return null;
   }
 
+  window.speakInBrowser = speakInBrowser;
+  window.toast = (text) => toast(text);
+
   function loadBrowserVoices() {
     if (!window.speechSynthesis) return;
     state.voices = window.speechSynthesis.getVoices() || [];
@@ -341,6 +345,32 @@
     );
   }
 
+  // ── Language ───────────────────────────────────────────
+  function setLanguage(code) {
+    if (!code) return;
+    state.language = code;
+
+    if (state.recognition) {
+      try {
+        state.recognition.lang = code;
+      } catch (_) {}
+    }
+
+    // Right-to-left languages flip the console so the transcript reads properly.
+    const rtl = /^(ur|ar|fa|he|sd|ps)/i.test(code);
+    document.body.classList.toggle("rtl", rtl);
+  }
+
+  window.HarmonyVoice = { setLanguage };
+
+  async function loadLanguage() {
+    try {
+      const settings = await api("/api/settings");
+      const saved = (settings.settings || settings).language;
+      if (saved) setLanguage(saved);
+    } catch (_) {}
+  }
+
   // ── Command dispatch ───────────────────────────────────
   async function sendCommand(text, audioBlob = null) {
     if (!text || !text.trim()) return;
@@ -403,7 +433,7 @@
     const rec = new SR();
     rec.continuous = true;
     rec.interimResults = true;
-    rec.lang = "en-US";
+    rec.lang = state.language || "en-US";
 
     let finalBuffer = "";
 
@@ -1003,6 +1033,18 @@
     if (name === "voice") {
       loadVoice().catch(() => {});
       loadSounds().catch(() => {});
+    }
+
+    if (name === "apps" && window.HarmonyApps) {
+      window.HarmonyApps.load().catch(() => {});
+    }
+
+    if (name === "languages" && window.HarmonyStudy) {
+      window.HarmonyStudy.loadLanguages().catch(() => {});
+    }
+
+    if (name === "scholar" && window.HarmonyStudy) {
+      window.HarmonyStudy.loadScholar().catch(() => {});
     }
     if (name === "phone") loadAccess().catch(() => {});
     if (name === "settings") loadSettings().catch(() => {});
@@ -1794,6 +1836,7 @@
     await loadVoice().catch(() => {});
     await loadAccess().catch(() => {});
     await loadSounds().catch(() => {});
+    await loadLanguage().catch(() => {});
 
     const startView = window.location.hash.slice(1).split("?")[0];
     if (startView) switchView(startView);

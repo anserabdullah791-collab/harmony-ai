@@ -46,6 +46,15 @@
       <button class="nav-item" data-view="voice">
         <span class="ico">◎</span> Voice
       </button>
+      <button class="nav-item" data-view="apps">
+        <span class="ico">⧉</span> Apps
+      </button>
+      <button class="nav-item" data-view="languages">
+        <span class="ico">⌘</span> Languages
+      </button>
+      <button class="nav-item" data-view="scholar">
+        <span class="ico">✦</span> Scholar
+      </button>
       <button class="nav-item" data-view="phone">
         <span class="ico">▤</span> Phone
       </button>
@@ -231,6 +240,113 @@
           <button class="btn primary" id="btnSaveVoice">Save voice settings</button>
           <button class="btn ghost" id="btnFetchModel">Download speaker model</button>
         </div>
+      </div>
+    </section>
+
+
+
+    <!-- Apps -->
+    <section class="view" id="view-apps">
+      <div class="panel-head">
+        <h2>Apps</h2>
+        <p class="sub">Real connections, not buttons that pretend. Harmony runs on your Mac, so each service needs an app registration you own. Tokens are kept in the macOS Keychain.</p>
+      </div>
+
+      <div class="card">
+        <div class="app-summary" id="appSummary"><p class="muted">Reading connections…</p></div>
+        <div class="app-note" id="appNote"></div>
+      </div>
+
+      <div class="card">
+        <h3>Your app registrations</h3>
+        <p class="hint">Google, Microsoft and the rest each need a client ID from their own console. Saved to <code>harmony/data/connections.json</code>, readable only by you.</p>
+        <div class="cred-grid">
+          <div class="cred-box">
+            <label>Google <span class="hint" id="googleState">not saved</span></label>
+            <input id="googleId" type="text" placeholder="Client ID" autocomplete="off" />
+            <input id="googleSecret" type="password" placeholder="Client secret" autocomplete="off" />
+            <button class="btn ghost" data-group="google">Save Google</button>
+          </div>
+          <div class="cred-box">
+            <label>Microsoft <span class="hint" id="msState">not saved</span></label>
+            <input id="msId" type="text" placeholder="Application (client) ID" autocomplete="off" />
+            <input id="msSecret" type="password" placeholder="Client secret" autocomplete="off" />
+            <button class="btn ghost" data-group="microsoft">Save Microsoft</button>
+          </div>
+        </div>
+        <p class="hint" id="redirectHint" style="margin-top:12px"></p>
+      </div>
+
+      <div class="card">
+        <h3>Connected</h3>
+        <div class="app-grid" id="connectedGrid"><p class="muted">None yet.</p></div>
+      </div>
+
+      <div id="appCategories"></div>
+    </section>
+
+    <!-- Languages -->
+    <section class="view" id="view-languages">
+      <div class="panel-head">
+        <h2>Languages</h2>
+        <p class="sub">Harmony listens and replies in the language you choose. Twelve have a full command vocabulary; the rest cover greetings and core words, and say so.</p>
+      </div>
+
+      <div class="card">
+        <div class="lang-search">
+          <input id="langFilter" type="text" placeholder="Search a language…" />
+          <span class="hint" id="langCount">—</span>
+        </div>
+        <div class="lang-grid" id="langGrid">
+          <p class="muted">Loading languages…</p>
+        </div>
+      </div>
+
+      <div class="card" id="langCoverageCard">
+        <h3>What she understands in <span id="langCoverageName">this language</span></h3>
+        <p class="hint" id="langCoverageLabel">—</p>
+        <div class="chip-row" id="langCoverageChips"></div>
+        <p class="hint" id="langCoverageNote" style="margin-top:12px"></p>
+      </div>
+    </section>
+
+    <!-- Scholar -->
+    <section class="view" id="view-scholar">
+      <div class="panel-head">
+        <h2>Scholar</h2>
+        <p class="sub">A checked reference, not a guess. Constants, elements, equations, definitions, dates and people, across twenty fields.</p>
+      </div>
+
+      <div class="card">
+        <h3>Ask a question</h3>
+        <div class="ask-row">
+          <input id="scholarAsk" type="text" placeholder="What is entropy? Who is Ibn Khaldun?" />
+          <button class="btn primary" id="btnScholarAsk">Ask</button>
+        </div>
+        <div class="scholar-answer" id="scholarAnswer" hidden></div>
+        <div class="chip-row" id="scholarExamples" style="margin-top:14px"></div>
+      </div>
+
+      <div class="card">
+        <h3>What she holds</h3>
+        <div class="stat-row" id="scholarStats">
+          <p class="muted">Loading…</p>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Fields</h3>
+        <div class="domain-grid" id="domainGrid">
+          <p class="muted">Loading…</p>
+        </div>
+      </div>
+
+      <div class="card" id="domainDetail" hidden>
+        <h3 id="domainDetailName">—</h3>
+        <p class="hint" id="domainDetailTagline"></p>
+        <p id="domainDetailStudies" style="margin-top:10px"></p>
+        <div class="chip-row" id="domainDetailBranches" style="margin-top:12px"></div>
+        <div id="domainDetailFigures" style="margin-top:16px"></div>
       </div>
     </section>
 
@@ -577,6 +693,8 @@
 <script src="/static/vendor/leaflet.js"></script>
 <script src="/static/atlas.js"></script>
 <script src="/static/link.js"></script>
+<script src="/static/knowledge.js"></script>
+<script src="/static/apps.js"></script>
 <script src="/static/app.js"></script>
 </body>
 </html>
