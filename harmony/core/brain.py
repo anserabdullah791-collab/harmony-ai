@@ -137,6 +137,48 @@ def parse_rules(raw: str) -> Intent:
     if guard_like_no(lowered):
         return Intent(kind="cancel")
 
+    # --- atlas (the map) -------------------------------------------------
+    # These come before the generic "what is X" search rule, otherwise
+    # "what is the weather" would be answered with a web search.
+    if re.search(r"\b(where\s+(is|are)\s+(the\s+)?(iss|space\s+station|astronauts))\b", lowered):
+        return Intent(kind="action", skill="atlas", args={"action": "iss"}, description="Finding the space station")
+
+    if re.search(r"\b(when\b.*\b(iss|space\s+station)\b.*\b(pass|over|visible)|next\s+(iss\s+)?pass)\b", lowered):
+        return Intent(kind="action", skill="atlas", args={"action": "passes"}, description="Checking satellite passes")
+
+    if re.search(r"\b(air\s+quality|pollution|aqi|smog)\b", lowered):
+        return Intent(kind="action", skill="atlas", args={"action": "air"}, description="Checking air quality")
+
+    weather_match = re.search(r"\b(?:weather|forecast|temperature)\b(?:\s+(?:in|at|for)\s+(.+))?$", lowered)
+    if re.search(r"\b(weather|forecast|temperature|how\s+(hot|cold)\s+is\s+it|is\s+it\s+raining|will\s+it\s+rain)\b", lowered):
+        place = ""
+        if weather_match and weather_match.group(1):
+            place = weather_match.group(1).strip(" ?.!")
+        return Intent(kind="action", skill="atlas", args={"action": "weather", "place": place}, description="Checking the weather")
+
+    if re.search(r"\b(sunrise|sunset|daylight)\b", lowered):
+        return Intent(kind="action", skill="atlas", args={"action": "sun"}, description="Checking sun times")
+
+    if re.search(r"\b(satellites?\s+(overhead|above|over\s+me))\b", lowered):
+        return Intent(kind="action", skill="atlas", args={"action": "overhead"}, description="Scanning the sky")
+
+    if re.search(r"\b(what.?s\s+happening|any\s+(news|incidents)|news\s+(around|near)|\bincidents?\b|earthquakes?|disasters?|emergenc(y|ies))\b", lowered):
+        return Intent(kind="action", skill="atlas", args={"action": "incidents"}, description="Checking what is happening")
+
+    if re.search(r"\b(who.?s\s+on\s+the\s+map|who\s+am\s+i\s+tracking|where\s+is\s+everyone|track(ing)?\s+(them|everyone))\b", lowered):
+        return Intent(kind="action", skill="atlas", args={"action": "track"}, description="Checking the map")
+
+    if re.search(r"\b(where\s+am\s+i|what.?s\s+my\s+(location|position))\b", lowered):
+        return Intent(kind="action", skill="atlas", args={"action": "where"}, description="Finding you")
+
+    route_match = re.search(r"\b(?:how\s+far\s+is|directions?\s+to|how\s+(?:do\s+i|to)\s+get\s+to)\s+(.+)$", lowered)
+    if route_match:
+        return Intent(
+            kind="action", skill="atlas",
+            args={"action": "route", "destination": route_match.group(1).strip(" ?.!")},
+            description="Working out the route",
+        )
+
     # --- memory ---------------------------------------------------------
     for pattern in RECALL_PATTERNS:
         if re.match(pattern, lowered):

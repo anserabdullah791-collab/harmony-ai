@@ -120,6 +120,8 @@
   }
 
   // ── Utilities ──────────────────────────────────────────
+  window.harmonyToast = (text, ms) => toast(text, ms);
+
   function toast(text, ms = 2400) {
     const el = $("toast");
     el.textContent = text;
@@ -854,7 +856,10 @@
 
   // ── View switching ─────────────────────────────────────
   function switchView(name) {
-    if (window.location.hash.slice(1) !== name) {
+    // The hash may carry map parameters after a "?"; only the part before it
+    // names the view.
+    const currentName = window.location.hash.slice(1).split("?")[0];
+    if (currentName !== name) {
       history.replaceState(null, "", "#" + name);
     }
     document.querySelectorAll(".nav-item").forEach((btn) => {
@@ -863,6 +868,12 @@
     document.querySelectorAll(".view").forEach((view) => {
       view.classList.toggle("active", view.id === `view-${name}`);
     });
+
+    if (name === "atlas" && window.Atlas) {
+      window.Atlas.init();
+    } else if (window.Atlas) {
+      window.Atlas.deactivate();
+    }
 
     if (name === "voice") loadVoice().catch(() => {});
     if (name === "phone") loadAccess().catch(() => {});
@@ -1655,7 +1666,7 @@
     await loadVoice().catch(() => {});
     await loadAccess().catch(() => {});
 
-    const startView = window.location.hash.slice(1);
+    const startView = window.location.hash.slice(1).split("?")[0];
     if (startView) switchView(startView);
 
     if (state.locked) {

@@ -10,6 +10,7 @@ from __future__ import annotations
 from typing import Dict, List, Optional
 
 from .. import config
+from .atlas import AtlasSkill
 from .base import Risk, Skill
 from .downloader import DownloadSkill
 from .files import FilesSkill
@@ -28,6 +29,7 @@ class SkillRegistry:
             "terminal": TerminalSkill(),
             "system": SystemSkill(),
             "files": FilesSkill(),
+            "atlas": AtlasSkill(),
         }
 
     def get(self, name: str) -> Optional[Skill]:

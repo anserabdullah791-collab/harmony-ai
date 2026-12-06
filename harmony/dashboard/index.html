@@ -9,7 +9,8 @@
 <meta name="apple-mobile-web-app-title" content="Harmony" />
 <link rel="manifest" href="/static/manifest.json" />
 <title>Harmony — Personal AI</title>
-<link rel="stylesheet" href="/static/styles.css" />
+<link rel="stylesheet" href="/static/vendor/leaflet.css" />
+    <link rel="stylesheet" href="/static/styles.css" />
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>◈</text></svg>" />
 </head>
 <body>
@@ -27,6 +28,9 @@
     </div>
 
     <nav class="nav">
+      <button class="nav-item" data-view="atlas">
+        <span class="ico">◍</span> Atlas
+      </button>
       <button class="nav-item active" data-view="console">
         <span class="ico">◉</span> Console
       </button>
@@ -477,11 +481,84 @@
       </div>
     </section>
 
+    <!-- ══ Atlas — the live map ══════════════════════════════════ -->
+    <section class="view" id="view-atlas">
+      <div class="atlas-shell">
+        <div class="atlas-map" id="atlasMap"></div>
+
+        <div class="atlas-top">
+          <div class="atlas-searchwrap">
+            <input id="atlasSearch" type="text" placeholder="Search any place, address or landmark" autocomplete="off" />
+            <div class="atlas-results hidden" id="atlasResults"></div>
+          </div>
+          <button class="atlas-btn" id="atlasLocate" title="Go to my location">◎</button>
+          <button class="atlas-btn" id="atlasTogglePanel" title="Layers">☰</button>
+        </div>
+
+        <aside class="atlas-panel" id="atlasPanel">
+          <div class="panel-sec">
+            <h4>Base map</h4>
+            <div class="chip-grid" id="atlasBaseLayers"></div>
+          </div>
+
+          <div class="panel-sec">
+            <h4>Weather</h4>
+            <div class="switch-list" id="atlasWeatherLayers"></div>
+            <div class="radar-time hidden" id="atlasRadarTime">
+              <input type="range" id="atlasRadarSlider" min="0" max="0" value="0" step="1" />
+              <div class="radar-label">
+                <span id="atlasRadarStamp">—</span>
+                <span id="atlasRadarNow">live</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel-sec">
+            <h4>Live</h4>
+            <div class="switch-list" id="atlasLiveLayers"></div>
+          </div>
+
+          <div class="panel-sec">
+            <h4>Satellites</h4>
+            <div class="switch-list" id="atlasSatLayers"></div>
+            <div class="sat-note" id="atlasSatNote"></div>
+          </div>
+
+          <div class="panel-sec">
+            <h4>People</h4>
+            <div id="atlasTrackPanel"></div>
+          </div>
+        </aside>
+
+        <aside class="atlas-feed" id="atlasFeed">
+          <div class="feed-head">
+            <strong>Live incidents</strong>
+            <button class="atlas-mini" id="atlasFeedToggle">–</button>
+          </div>
+          <div class="feed-filters" id="atlasFeedFilters"></div>
+          <div class="feed-list" id="atlasFeedList"></div>
+        </aside>
+
+        <div class="atlas-status">
+          <span id="atlasCoords">—</span>
+          <span id="atlasZoom">z—</span>
+          <span id="atlasCount">—</span>
+        </div>
+
+        <div class="atlas-card hidden" id="atlasCard">
+          <button class="atlas-card-close" id="atlasCardClose">×</button>
+          <div id="atlasCardBody"></div>
+        </div>
+      </div>
+    </section>
+
   </main>
 </div>
 
 <div class="toast" id="toast"></div>
 
+<script src="/static/vendor/leaflet.js"></script>
+<script src="/static/atlas.js"></script>
 <script src="/static/app.js"></script>
 </body>
 </html>

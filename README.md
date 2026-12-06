@@ -34,6 +34,7 @@ personal server. Three capabilities sit alongside the skills:
 | **Forge** | Writes, edits, runs and previews code in 35 languages, in the dashboard |
 | **Self** | Reads her own source, proposes a change, shows the diff, applies it safely |
 | **Fortress** | Rate limiting, token auth, LAN-only access, injection screening, secret scanning, tamper detection |
+| **Atlas** | Live world map: satellite imagery, weather, radar, aircraft, satellites, incidents, people |
 
 High and medium risk skills require an explicit spoken confirmation
 (*"yes, do it"*) unless **Trust Mode** is enabled in the dashboard.
@@ -180,6 +181,112 @@ FastAPI server  -->  Voice gate  -->  Agent core  -->  Skills
 
 A spoken command travels: microphone → WAV → speaker embedding → compare with
 the enrolled voiceprint → only then does the transcript reach the agent.
+
+---
+
+## Atlas — the live map
+
+Atlas is a full map application inside the dashboard: base maps, satellite
+imagery, weather, radar, aircraft, orbital tracking, live incidents and the
+people you choose to track.
+
+### About "connected to satellites"
+
+This deserves a straight answer rather than a marketing one.
+
+Harmony runs on a MacBook. She has no antenna, no dish, and no direct downlink
+to any spacecraft. She cannot "connect to a satellite", and she will never
+claim to.
+
+What she does is genuinely real-time satellite work:
+
+1. She pulls live orbital elements from **Celestrak**, the catalogue NORAD and
+   every tracking service uses.
+2. She propagates those orbits herself with **SGP4**, on your machine. The ISS
+   position on your map is computed here, not copied from a website.
+3. She predicts when a satellite will pass over your roof, to the minute.
+4. She serves imagery **photographed from orbit** by NASA and NOAA.
+
+That is real satellite data, delivered through the ground segment that already
+exists, which is the only way any ground station receives it.
+
+### Layers
+
+| Group | What you get |
+|---|---|
+| **Base map** | Dark, Satellite, Standard, Humanitarian, Light, Voyager, Topographic, Terrain |
+| **Satellite imagery** | NASA VIIRS and MODIS true colour (daily), Black Marble night lights, NOAA GOES-East weather satellite |
+| **Weather** | Global rain radar with a nowcast timeline, US NEXRAD, animated wind field, point forecasts with air quality |
+| **Live** | Aircraft from community ADS-B, and live incidents |
+| **Satellites** | The ISS with its ground track, space stations, weather satellites, the GPS constellation |
+| **People** | Your own devices, and anyone who accepts a share link |
+
+### Incidents
+
+Four independent feeds land in one schema, so everything plots the same way:
+
+| Source | Coverage |
+|---|---|
+| **USGS** | Earthquakes worldwide, magnitude 2.5 and up, every two minutes |
+| **NASA EONET** | Fires, storms, volcanoes, icebergs and dust seen from orbit |
+| **GDACS** | Official green, orange and red disaster alerts |
+| **News** | BBC, Al Jazeera, Geo News and Google News, geocoded |
+
+The news geocoder is deliberately conservative: it matches country and city
+names already present in the headline against a built-in gazetteer. A headline
+with no recognisable place is left off the map, because a wrong pin is worse
+than no pin.
+
+### Tracking people
+
+Atlas can show where you are and where one other person is. The rules are the
+design, not decoration:
+
+1. **Everyone opts in themselves.** A tracked person opens their own share
+   link and presses Allow. Harmony cannot place someone on a map without that.
+2. **The link carries a random token and nothing else.** No account, no
+   password.
+3. **Positions stay on your MacBook**, in a file only your user can read.
+   Nothing is uploaded.
+4. **No background tracking.** Location updates only while the page is open,
+   and Harmony will not pretend otherwise.
+
+That makes Atlas a family-and-team map, which is what it is for, and not a
+surveillance tool, which it will not become.
+
+### Asking by voice
+
+Because Harmony is voice-first, the map answers out loud:
+
+```
+"where is the space station"
+"when does the ISS pass over me"
+"what's the weather"
+"weather in Karachi"
+"air quality"
+"what's happening in the world"
+"satellites overhead"
+"who's on the map"
+"where am I"
+"how far is Islamabad"
+"sunset today"
+```
+
+### Deep links
+
+Any view can be bookmarked:
+
+```
+http://localhost:8420/#atlas?lat=31.55&lon=74.34&z=8&base=esri-satellite&layers=wind,iss,img-viirs
+```
+
+### Cache
+
+Every outside request is cached on disk with a lifetime that matches the
+source: tiles for six hours, radar for two minutes, aircraft for twenty
+seconds. The cache is capped at 400 MB and prunes oldest-first. Harmony also
+identifies herself with a proper User-Agent, because OSM, Nominatim and NASA
+all throttle anonymous traffic.
 
 ---
 

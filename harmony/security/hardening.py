@@ -139,7 +139,10 @@ class RateLimiter:
         return True, limit - len(window)
 
 
+# One map view legitimately asks for dozens of tiles, so tiles get their own
+# budget. Sharing the API bucket would lock the map out after a single pan.
 limiter = RateLimiter()
+tile_limiter = RateLimiter(limit=3000)
 
 
 # ---------------------------------------------------------------------------

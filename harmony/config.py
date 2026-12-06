@@ -78,6 +78,13 @@ DEFAULT_CONFIG: Dict[str, Any] = {
     "self_update_enabled": True,
     "self_update_require_tests": True,
 
+    # Atlas — the live map ------------------------------------------------
+    # Used when no device has reported a position yet. Change these to your
+    # own coordinates, or just open Atlas and press the location button once.
+    "home_lat": 31.5521,
+    "home_lon": 74.3436,
+    "home_name": "Lahore",
+
     # Fortress — hardening ------------------------------------------------
     "auth_required": False,
     "rate_limit_per_minute": 120,

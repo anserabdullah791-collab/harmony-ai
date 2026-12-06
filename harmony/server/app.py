@@ -24,6 +24,7 @@ from ..security import hardening
 from ..security.audit import audit
 from ..selfmod import integrity
 from . import network
+from .atlas_routes import router as atlas_router
 from .forge_routes import router as forge_router
 from .routes import router
 from .ws import manager
@@ -44,17 +45,31 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+@app.get("/track/{token}", include_in_schema=False)
+async def share_link(token: str) -> Any:
+    """The short link a tracked person opens."""
+    from fastapi.responses import RedirectResponse
+
+    return RedirectResponse(f"/api/atlas/track/page/{token}")
+
 @app.middleware("http")
 async def fortify(request: Any, call_next: Any) -> Any:
     """Attach security headers and screen obviously hostile traffic."""
     client = request.client.host if request.client else "unknown"
+    path = request.url.path
 
-    allowed, _ = hardening.limiter.allow(client)
-    if not allowed:
-        hardening.record(
-            hardening.Threat("rate_limit", "Too many requests", client, "medium")
-        )
-        return JSONResponse({"error": "Too many requests."}, status_code=429)
+    # Static files and the page shell are not worth metering.
+    if not (path == "/" or path.startswith("/static/")):
+        if path.startswith("/api/atlas/tiles/") or path.startswith("/api/atlas/radar/tile/"):
+            allowed, _ = hardening.tile_limiter.allow(client)
+        else:
+            allowed, _ = hardening.limiter.allow(client)
+
+        if not allowed:
+            hardening.record(
+                hardening.Threat("rate_limit", "Too many requests", client, "medium")
+            )
+            return JSONResponse({"error": "Too many requests."}, status_code=429)
 
     response = await call_next(request)
     for name, value in hardening.security_headers().items():
@@ -64,6 +79,7 @@ async def fortify(request: Any, call_next: Any) -> Any:
 
 app.include_router(router)
 app.include_router(forge_router)
+app.include_router(atlas_router)
 
 
 @app.on_event("startup")
