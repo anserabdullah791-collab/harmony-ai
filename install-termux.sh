@@ -51,17 +51,28 @@ for pkg_name in python-numpy python-cryptography; do
 done
 
 # ---- Python environment ---------------------------------------------------
+# A venv created without --system-site-packages cannot see numpy or cryptography
+# installed by `pkg install`, and it keeps failing the import check forever. So
+# the existing one is inspected, not just checked for existence.
+venv_is_good() {
+  [ -x .venv/bin/python ] || return 1
+  grep -qi 'include-system-site-packages *= *true' .venv/pyvenv.cfg 2>/dev/null || return 1
+  return 0
+}
+
+if [ -d ".venv" ] && ! venv_is_good; then
+  warn "The existing environment cannot see Termux's own packages. Rebuilding it."
+  rm -rf .venv
+fi
+
 if [ ! -d ".venv" ]; then
   say "Creating the Python environment"
-  # --system-site-packages matters on Termux: numpy and cryptography are
-  # installed with `pkg install` into Termux's own site-packages, and without
-  # this flag the venv cannot see them and the import check fails on packages
-  # that are actually present.
   python -m venv --system-site-packages .venv >/dev/null 2>&1 \
     || python -m venv .venv >/dev/null 2>&1 \
     || { bad "Could not create the Python environment"; exit 1; }
   ok "environment created"
 fi
+
 # shellcheck disable=SC1091
 source .venv/bin/activate
 
@@ -70,18 +81,53 @@ pip install --upgrade pip >/dev/null 2>&1 || warn "pip upgrade skipped"
 
 say "Installing Harmony's dependencies"
 
-# One pip call with the whole list, not ten separate ones. On a phone connection
-# ten handshakes is ten chances to fail, and a single -r gives one clear result.
+# PyPI first. On a phone connection a single failure used to surface as a stack of
+# retry warnings and an unexplained stop, so it is checked up front and named.
+net_ok() {
+  python -c "import urllib.request; urllib.request.urlopen('https://pypi.org/simple/', timeout=8).read(1)" >/dev/null 2>&1
+}
+
+if ! net_ok; then
+  warn "This phone cannot reach PyPI right now."
+  echo ""
+  echo "     Errno 101 means no route, not a firewall: check that Wi-Fi or"
+  echo "     mobile data is actually on, then try again. Nothing else can work"
+  echo "     until this does."
+  echo ""
+  read -r -p "     Try again now? [y/N] " retry
+  case "$retry" in
+    [yY]*) net_ok || { bad "Still unreachable. Turn on data and re-run."; exit 1; } ;;
+    *) bad "Stopped: no network. Re-run when you are online."; exit 1 ;;
+  esac
+fi
+ok "PyPI is reachable"
+
 FILTERED="$(mktemp)"
 grep -v -E '^\s*(#|$)' requirements-phone.txt > "$FILTERED" || true
 
-if pip install --quiet -r "$FILTERED" 2>/dev/null; then
+PIP_FLAGS="--retries 5 --timeout 60 --disable-pip-version-check"
+
+# Default index first, then two mirrors. A blocked or slow route to
+# files.pythonhosted.org is common on mobile networks, and a mirror is often the
+# difference between working and not.
+install_all() {
+  pip install --quiet $PIP_FLAGS -r "$FILTERED" && return 0
+  for mirror in "https://pypi.tuna.tsinghua.edu.cn/simple" \
+                "https://mirrors.aliyun.com/pypi/simple"; do
+    warn "Trying a mirror: $mirror"
+    pip install --quiet $PIP_FLAGS --index-url "$mirror" -r "$FILTERED" && return 0
+  done
+  return 1
+}
+
+if install_all; then
   ok "dependencies installed"
 else
-  warn "The batch install reported a problem. Retrying one at a time to find it."
+  warn "The batch install still failed. Trying one package at a time to name it."
   while IFS= read -r pkg; do
     [ -z "$pkg" ] && continue
-    pip install --quiet "$pkg" >/dev/null 2>&1 || warn "pip could not install $pkg"
+    pip install --quiet $PIP_FLAGS "$pkg" >/dev/null 2>&1 \
+      || warn "could not install $pkg"
   done < "$FILTERED"
 fi
 rm -f "$FILTERED"
@@ -95,9 +141,12 @@ else
   echo ""
   bad "She cannot start yet. The packages above are missing."
   echo ""
-  echo "  Try this by hand:"
+  echo "  Run the doctor for the full picture:"
+  echo "     bash phone-doctor.sh"
+  echo ""
+  echo "  Or by hand:"
   echo "     source .venv/bin/activate"
-  echo "     pip install -r requirements-phone.txt"
+  echo "     pip install --retries 5 --timeout 60 -r requirements-phone.txt"
   echo ""
   echo "  If numpy or cryptography fail to build, install them from Termux:"
   echo "     pkg install python-numpy python-cryptography"

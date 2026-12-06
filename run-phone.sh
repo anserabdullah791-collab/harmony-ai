@@ -34,11 +34,12 @@ if [ -n "$MISSING" ]; then
   echo ""
   echo "  Fixing that now, it takes a moment..."
   echo ""
-  if pip install --quiet $MISSING 2>/dev/null && [ -z "$(python -m harmony.deps --quiet 2>/dev/null)" ]; then
+  if pip install --quiet --retries 5 --timeout 60 $MISSING 2>/dev/null && [ -z "$(python -m harmony.deps --quiet 2>/dev/null)" ]; then
     echo "  Fixed."
   else
     echo "  Could not fix it automatically."
-    echo "  Run:  bash install-termux.sh"
+    echo "  Errno 101 here means the phone has no route to PyPI: check Wi-Fi."
+    echo "  Otherwise: bash phone-doctor.sh  (or bash install-termux.sh)"
     echo ""
     python -m harmony.deps
     exit 1

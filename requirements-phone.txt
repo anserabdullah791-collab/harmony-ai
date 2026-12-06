@@ -1,27 +1,32 @@
 # Harmony AI on Android through Termux.
 #
-# Deliberately shorter than requirements.txt. Three things are missing on
-# purpose, and each one is a real limitation rather than an oversight:
+# NO VERSION PINS ON PURPOSE. Termux ships a very new Python (3.14 on the iQOO),
+# and the pins that suit the MacBook are older than 3.14 support. pydantic 2.10
+# predates it, so pydantic-core tried to build from Rust source and failed after
+# the download. Leaving the versions open lets pip choose wheels that exist for
+# whatever Python is actually running.
 #
-#   onnxruntime  does not build on Termux (no bionic wheels, and building from
-#                source needs hours and usually fails), so the WeSpeaker speaker
-#                model cannot load. The phone uses the phone's own fingerprint
-#                sensor instead, through WebAuthn.
+# Three things are missing compared with requirements.txt, each a real limit:
+#
+#   onnxruntime  does not build on Termux (no bionic wheels), so the WeSpeaker
+#                speaker model cannot load. The phone's own fingerprint sensor is
+#                the lock instead, through WebAuthn.
 #   lxml         is a build risk on Termux. BeautifulSoup falls back to the
-#                stdlib HTML parser without it, which is slower but works. The
-#                fallback is real and tested, not assumed.
-#   sgp4         is pure Python, so it stays, but Atlas satellite passes are the
-#                first thing to be slow on a phone CPU.
+#                stdlib HTML parser without it, which is slower but works.
+#   sgp4         is pure Python so it stays, but Atlas satellite passes are the
+#                first thing to feel slow on a phone CPU.
 #
-# numpy and cryptography are installed with `pkg install` in install-termux.sh
-# because Termux ships prebuilt versions; pip would try to compile them.
+# numpy and cryptography are NOT here: `pkg install python-numpy
+# python-cryptography` gives prebuilt versions, and pip would try to compile them.
+# install-termux.sh handles that, and the venv is created with
+# --system-site-packages so the venv can see them.
 
-fastapi==0.115.6
-uvicorn==0.34.0
-pydantic==2.10.4
-python-dotenv==1.0.1
-python-multipart==0.0.20
-httpx==0.28.1
-beautifulsoup4==4.12.3
-qrcode==7.4.2
-sgp4==2.27
+fastapi>=0.115
+uvicorn>=0.34
+pydantic>=2.10
+python-dotenv>=1.0
+python-multipart>=0.0.20
+httpx>=0.28
+beautifulsoup4>=4.12
+qrcode>=7.4
+sgp4>=2.27

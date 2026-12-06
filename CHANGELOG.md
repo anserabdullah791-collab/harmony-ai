@@ -7,6 +7,65 @@ successes is a marketing document.
 
 ---
 
+## 1.10.2 — 6 December 2026
+
+*Fixed: the install could never have worked on his phone.*
+
+His screenshot showed the real blocker:
+
+```
+WARNING: Retrying ... [Errno 101] Network is unreachable
+error: connection-failed
+* Failed to connect to files.pythonhosted.org
+Python 3.14.10 at .../.venv/bin/python
+```
+
+Three faults again, and this time two of them were waiting behind the first.
+
+### 1. The phone had no route to PyPI
+
+`Errno 101` is no route, not a firewall. Nothing can install until that clears.
+The installer now checks PyPI *before* trying anything, says so in one line
+instead of ten retry warnings, offers one retry, and stops with a clear reason
+rather than a stack trace.
+
+### 2. The version pins were older than his Python
+
+Termux ships Python 3.14.10. `requirements-phone.txt` pinned `pydantic==2.10.4`
+and `fastapi==0.115.6`, which predate Python 3.14 support. Even with working
+network, pydantic-core would have tried to build from Rust source and failed.
+
+The pins are gone. Verified: the unpinned list resolves to fastapi 0.165.2,
+pydantic 2.14.4, uvicorn 0.55.0, httpx 0.29.0 and beautifulsoup4 4.15.0, all of
+which have 3.14 wheels, and all eight required packages import.
+
+### 3. His environment was created by the broken installer and never replaced
+
+This is the one that would have bitten him next. His `.venv` was built without
+`--system-site-packages`, so the `python-numpy` and `python-cryptography` he
+installed with `pkg` were invisible to it. The v1.10.1 installer only created a
+venv when one was missing, so his bad one would have survived every reinstall and
+numpy would have stayed "missing" forever.
+
+The installer now inspects `pyvenv.cfg`, and if `include-system-site-packages` is
+false it deletes and rebuilds the environment. Verified against both cases: a venv
+built the old way is rejected, one built with the flag is accepted.
+
+### Also
+
+`pip` now runs with `--retries 5 --timeout 60`, and falls back to two mirrors when
+the default index fails, because a blocked route to `files.pythonhosted.org` is
+common on mobile networks.
+
+New `phone-doctor.sh`: eight checks, each printing what it found and the exact
+command that fixes it — Termux or not, Python version, whether the environment can
+see Termux's packages, whether PyPI is reachable, whether the packages import,
+Termux's prebuilt numpy and cryptography, and the Android battery setting that
+stops her when the screen sleeps. `run-phone.sh` points at it when it cannot
+repair itself.
+
+---
+
 ## 1.10.1 — 6 December 2026
 
 *Fixed: she would not start on the phone.*

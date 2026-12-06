@@ -120,6 +120,27 @@ credential on your own device.
 
 ## If it will not start
 
+Run the doctor first. It checks eight things and names the fix for each:
+
+```bash
+bash phone-doctor.sh
+```
+
+**`Errno 101: Network is unreachable` while installing** means the phone has no
+route to PyPI. That is not a firewall and not a Harmony problem: check that Wi-Fi
+or mobile data is actually on, then re-run. If the browser works but Termux does
+not, close and reopen Termux.
+
+**`numpy` or `cryptography` still reported missing after `pkg install`** means the
+Python environment was built without `--system-site-packages`, so it cannot see
+Termux's own packages. `bash install-termux.sh` now detects this and rebuilds the
+environment.
+
+**A build error on `pydantic-core`** means the pinned version predates your
+Python. Termux ships Python 3.14, so the pins are gone; pull the latest repo.
+
+
+
 Run the dependency check first. It names what is missing instead of dumping a
 traceback:
 
