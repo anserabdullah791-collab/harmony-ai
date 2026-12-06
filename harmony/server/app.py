@@ -28,6 +28,7 @@ from . import network
 from .atlas_routes import router as atlas_router
 from .forge_routes import router as forge_router
 from .link_routes import router as link_router
+from .. import __version__
 from .routes import router
 from .ws import manager
 
@@ -36,7 +37,7 @@ DASHBOARD_DIR = Path(__file__).resolve().parent.parent / "dashboard"
 app = FastAPI(
     title="Harmony AI",
     description="Abdullah Anser's personal voice assistant.",
-    version="1.0.0",
+    version=__version__,
 )
 
 # Compress everything worth compressing. On a slow link a JSON payload of

@@ -32,7 +32,7 @@ import httpx
 from fastapi import APIRouter, Request, Response
 from fastapi.responses import JSONResponse
 
-from .. import config
+from .. import __version__, config
 from ..security import hardening
 from . import network
 from .forge_routes import _guard
@@ -54,6 +54,10 @@ def ping() -> Response:
         headers={
             "Cache-Control": "no-store, no-transform",
             "X-Harmony-Uptime": str(int(time.time() - STARTED_AT)),
+            # Version travels in a header rather than the body, because the body
+            # is eleven bytes on purpose: this endpoint is the one that has to
+            # survive a bad router.
+            "X-Harmony-Version": __version__,
         },
     )
 

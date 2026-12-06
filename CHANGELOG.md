@@ -1,0 +1,228 @@
+# Changelog
+
+Every version below was built, tested and pushed the same day. Versions are
+listed newest first. Where something was wrong and later fixed, the fix is
+recorded rather than quietly dropped, because a changelog that only lists
+successes is a marketing document.
+
+---
+
+## 1.8.0 — 6 December 2026
+
+*Sentinel early warning, and abilities she installs herself.*
+
+### Sentinel
+
+Built for one request: *"if an earthquake is coming, tell me first."* That
+sentence contains something impossible and something real, and the module keeps
+them apart in code.
+
+**Earthquakes.** Reads USGS hourly, USGS daily and EMSC. Positions every event
+against his location and computes real wave travel times: P wave at 6.0 km/s,
+S wave at 3.5 km/s. The answer is usually "the shaking has already passed",
+because public feeds detect a quake minutes after it ruptured, and she says so
+rather than printing a hopeful number.
+
+**Cyber.** CISA's known-exploited-in-the-wild list, matched against the software
+he actually runs. Breach lookup through Have I Been Pwned, key-gated so it stays
+dark rather than reporting a false all-clear. Fortress's own log of blocked
+attempts. A local link check that never fetches the URL, so a hostile server
+learns nothing.
+
+**Area.** Aircraft on public transponder traffic, GDACS disaster alerts filtered
+to his radius, and reported security events carrying their source.
+
+**Severity is about him, not the Richter scale.** A magnitude 7 across the
+country is news. A magnitude 4.5 under his feet is an emergency. Severity is
+computed from distance and estimated intensity.
+
+**Deduplication** by identity across three feeds, persisted, so a restart does
+not re-announce yesterday's earthquake.
+
+**A one-minute daemon thread** does the checking. Feeds are cached upstream, so
+a pulse usually costs nothing at all.
+
+**Fixed:** intensity attenuation used `1.5 log10(R)`, which rated a magnitude
+4.3 six hundred kilometres away as intensity V and would have trained him to
+ignore the alerts that matter. Now `3.0 log10(R)`, checked against sanity cases.
+
+**Stated plainly, in code and in the README:** earthquakes cannot be predicted.
+Real early warning needs a dense seismic network streaming in under a second,
+which Pakistan does not have publicly. Missiles cannot be detected, because
+launch detection is classified military radar. Cyber attacks cannot be forecast.
+She will not invent a safe zone; safe-area guidance points at NDMA and PDMA.
+
+### Abilities
+
+*"If I create a new ability, its code should add itself into her own code, but on
+my command."*
+
+A plugin system with a short leash:
+
+1. An ability is one file in `harmony/abilities/`. It never touches the core.
+2. It declares its contract up front: triggers, risk, and whether it may use the
+   network or the shell. Unknown keys are refused at load.
+3. Nothing is written until he says yes. `draft()` writes to a drafts folder;
+   `install()` is the only path into her source.
+4. Every draft is scanned for `os.system`, `subprocess`, `eval`, `exec`,
+   `ctypes`, raw sockets and `rm -rf /`, then imported in a throwaway
+   subprocess. A file that fails to import is deleted again.
+5. Each file loads in isolation. A broken ability shows as broken and is
+   skipped, never fatal.
+6. `turn off the ability X` disables without deleting. `delete the ability X`
+   removes the file, name only, resolved inside the folder.
+
+Without a model key, `draft()` writes a working scaffold and says so, rather
+than shipping a plausible stub that silently does nothing. `word_count` ships as
+the reference example and proves the contract end to end.
+
+**Fixed:** generated triggers were double-escaped, so they compiled to a literal
+backslash and never fired at all. Also fixed precedence: a taught ability now
+wins over her conversational musing but never over a real command.
+
+### Elsewhere
+
+Dashboard gained Sentinel and Abilities pages. `docs/VOICE-COMMANDS.md` is
+generated from the skill registry so it cannot drift. Version reported by the API
+and dashboard is now read from one place.
+
+---
+
+## 1.7.0 — 6 December 2026
+
+*Voice control over everything, and camera on command only.*
+
+Every feature became operable by voice: her five sounds, 49 languages, her mind,
+Forge, her own source integrity, her security posture, app connections,
+whitelisted settings, dashboard pages and shutdown.
+
+Script detection was added so Urdu, Hindi, Arabic, Devanagari, Bengali, Gurmukhi,
+Han, Kana, Hangul and Cyrillic commands parse while she is set to English.
+
+New camera module with consent built into the structure, not bolted on: there is
+no timer or scheduled capture path in the code, every capture is logged before
+the shutter opens, files stay local at mode 0600 and are never uploaded, and
+"turn off the camera" is a hard switch that blocks every path including voice and
+returns 403. A photo captures immediately because the command is the consent; a
+video asks for confirmation first.
+
+She cannot hide the macOS green indicator, and that is stated rather than
+implied.
+
+---
+
+## 1.6.0 — 5 December 2026
+
+*Mind.*
+
+A functional model of feeling, in seven modules: state, appraisal, deliberation,
+regret, preference, narrative and friend. Valence, arousal and dominance plus
+five drives with roughly seven-hour mood decay. Appraisal maps events to
+feelings. Deliberation scores seven candidate stances against her values and
+keeps the trace. Regret commits answers with a confidence, settles them against
+his reaction, and prices stances down. Twelve built-in tastes with provenance.
+Milestones. A register that is boss and friend at once, and can push back.
+
+This is a functional model of feeling, not a claim of consciousness, and the
+dashboard says so.
+
+---
+
+## 1.5.0 — 5 December 2026
+
+*Apps.*
+
+A 29-service catalog, 22 wired with OAuth2 plus PKCE, single-use state, and
+tokens in the macOS Keychain. Gmail, Calendar, Meet, Instagram, Slack, GitHub,
+Notion and more.
+
+Honest constraint, stated in the README: Harmony runs locally, so she cannot ship
+shared credentials. He creates his own OAuth client. Google redirect URI is
+`https://localhost:8420/api/connections/callback`.
+
+---
+
+## 1.4.0 — 5 December 2026
+
+*Languages and Scholar.*
+
+49 languages, 14 with a full command vocabulary including Urdu, Arabic, Hindi and
+Chinese, and 35 with core words. Scholar holds a checked reference across 20
+fields: 118 elements, 34 constants, 66 equations, 154 definitions, 54 events, 63
+people. Astrology is labelled as tradition, not fact.
+
+---
+
+## 1.3.0 — 5 December 2026
+
+*Five voices, and surviving a bad router.*
+
+Five selectable sounds resolved against the voices actually installed on the Mac:
+Aria, Sage, Atlas, Nova, Ember. Each card names the macOS voice to download if it
+is missing.
+
+Weak-Wi-Fi work: gzip compression (a news payload from 39,926 to 9,610 bytes, 76
+per cent less), a service worker for the offline shell, tile cache capped at 400,
+abort timeouts with jittered retries, a canary ping, real milliseconds in the
+banner, automatic lite mode, and a Bonjour `.local` hostname so the address
+survives a router change.
+
+She cannot strengthen the router signal, and the README says so.
+
+---
+
+## 1.2.0 — 5 December 2026
+
+*Atlas.*
+
+The live map: satellite imagery, weather, radar, earthquakes, aircraft,
+satellites, GDELT news and consent-based people tracking. Orbital positions are
+propagated locally from Celestrak TLEs with SGP4, so the ISS position is computed
+on his machine rather than fetched from someone else.
+
+People tracking is consent-first and stored locally only.
+
+---
+
+## 1.1.0 — 4 December 2026
+
+*Forge, Self and Fortress.*
+
+Forge is a code IDE in the dashboard across 35 languages, with a file tree, line
+numbers, save, search, write-files and run.
+
+Self reads her own source, proposes a change, shows the diff, backs up each file,
+compile-checks it, and rolls the whole change back if any file breaks. Three of
+her own security-rule files she can never modify.
+
+Fortress: 120 requests per minute, optional token, local-network-only binding,
+prompt-injection detection, hidden API-key scanning, a SHA-256 fingerprint of her
+own source, CSP headers, and a log of blocked attempts.
+
+A real model key is required for genuine code generation. Without one she returns
+working templates and says plainly that they are scaffolds.
+
+---
+
+## 1.0.0 — 4 December 2026
+
+*First working version.*
+
+Voice-only input enforced at the API level. Google search through Serper with a
+DuckDuckGo fallback. Web page reading. Downloads restricted to
+`~/Downloads/Harmony`. Terminal with a deny list. System controls. Workspace file
+search. Permission prompts before risky actions. An append-only audit log. A
+dashboard at port 8420 with a live console, settings, skill toggles, trust mode,
+memory and shutdown.
+
+Speaker verification arrived in the same period: synthetic and source-filter test
+voices were tried against MFCC, pitch and formant features and separated poorly,
+so the approach changed to a pretrained WeSpeaker ResNet34 ONNX embedding at 256
+dimensions. His voice scored about 0.98, other male voices 0.42 to 0.64, female
+0.41. Threshold 0.80. The voiceprint is stored locally at mode 0600 and never
+uploaded.
+
+Phone access followed: bound to 0.0.0.0 with self-signed HTTPS and SANs for every
+LAN address, because mobile browsers refuse the microphone without HTTPS. A QR
+code, a copyable address, a certificate installer, a PWA manifest and a
+responsive layout.

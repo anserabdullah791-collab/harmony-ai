@@ -186,6 +186,21 @@ FastAPI server  -->  Voice gate  -->  Agent core  -->  Skills
         +-- server/network.py   (LAN address, TLS certificate, QR)
         +-- security/guard.py   (permissions, confirmation, allowlists)
         +-- security/audit.py   (append-only log)
+        +-- sentinel/           (feeds -> alerts, on a one-minute pulse)
+        +-- abilities/          (his own plugins, loaded in isolation)
+```
+
+Sentinel and Abilities are the two packages that reach outside the request path:
+
+```
+sentinel/quake.py    USGS + EMSC -> distance, travel time, intensity
+sentinel/cyber.py    CISA KEV, breach lookup, local log, link inspection
+sentinel/watch.py    aircraft, GDACS, reported events, missile stance
+sentinel/alerts.py   dedupe by identity, severity, persistence, delivery
+sentinel/pulse.py    one daemon thread, one minute, quiet when nothing happens
+
+abilities/__init__.py  loader, contract checks, scanner, smoke import, install
+abilities/word_count.py  the reference ability
 ```
 
 A spoken command travels: microphone → WAV → speaker embedding → compare with
@@ -298,6 +313,23 @@ writing system:
 
 Arabic script, Devanagari, Bengali, Gurmukhi, Han, Kana, Hangul and Cyrillic are
 all detected. She answers in the language you spoke to her in.
+
+---
+
+## Documentation
+
+| File | What is in it |
+|---|---|
+| `README.md` | This file: what she does, how she is built, how to run her |
+| `CHANGELOG.md` | Every version, including the bugs that were fixed |
+| `docs/VOICE-COMMANDS.md` | Every spoken command, generated from the skill registry |
+
+`docs/VOICE-COMMANDS.md` is generated rather than written, because a command
+reference drifts the moment someone adds a skill. Regenerate it with:
+
+```
+python3 docs/build_voice_commands.py
+```
 
 ---
 
