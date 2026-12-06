@@ -7,6 +7,56 @@ successes is a marketing document.
 
 ---
 
+## 1.11.2 — 6 December 2026
+
+*Fixed: two reasons she still would not start, both mine.*
+
+### 1. The gate still demanded pydantic
+
+His screen:
+
+```
+Harmony is missing: pydantic
+Installing the rest with pip...
+ERROR: Failed to build 'pydantic-core'
+```
+
+v1.11.0 built `compat.py` precisely so the phone would not need pydantic, and
+`requirements-phone.txt` dropped it. But `harmony/deps.py` still listed pydantic
+under REQUIRED, so the startup gate refused to open, tried to pip install the one
+package the phone cannot have, and hit the Rust wall again. The shim was built and
+then locked behind the door it was meant to remove. pydantic is now optional, and
+the report states which web layer is live.
+
+### 2. Starlette removed on_startup and on_shutdown
+
+My first phone-backend test ran in a virtualenv that already had FastAPI, which
+had pinned an older Starlette where `Router.on_startup` exists. A clean install
+picks Starlette 1.10.0, which has removed it, so the app died at import:
+
+```
+File "harmony/server/compat.py", line 427, in decorator
+    self.router.on_startup.append(func)
+AttributeError: 'Router' object has no attribute 'on_startup'
+```
+
+The stand-in now collects startup and shutdown callbacks itself and runs them from
+a `lifespan` context, which exists in every Starlette version this project can
+meet. The lesson is the test, not just the fix: I had verified the phone path in an
+environment that was not the phone's.
+
+### Verified in his exact environment
+
+A virtualenv with no pydantic and no fastapi, the newest Starlette, and numpy and
+cryptography present:
+
+* `python -m harmony.deps` passes and reports "Web layer: built-in stand-in"
+* she boots and serves
+* 24 of 24 endpoints return the same status as the FastAPI reference
+* `/api/command` correctly refuses with 403 while she is locked
+
+---
+
 ## 1.11.1 — 6 December 2026
 
 *Fixed: numpy would not load, and my own checker said it was fine.*

@@ -34,7 +34,6 @@ from typing import Any, Dict, List, Optional, Tuple
 REQUIRED: List[Tuple[str, Tuple[str, ...], str, str]] = [
     ("starlette", ("starlette",), "the web layer's transport", "pip"),
     ("uvicorn", ("uvicorn",), "runs the server", "pip"),
-    ("pydantic", ("pydantic",), "request models, through compat when FastAPI is absent", "pip"),
     ("python-multipart", ("python_multipart", "multipart"), "file uploads, so the voice path", "pip"),
     ("httpx", ("httpx",), "every outbound web call", "pip"),
     ("numpy", ("numpy",), "audio, embeddings and the maps", "pkg"),
@@ -44,6 +43,7 @@ REQUIRED: List[Tuple[str, Tuple[str, ...], str, str]] = [
 
 OPTIONAL: List[Tuple[str, Tuple[str, ...], str, str]] = [
     ("fastapi", ("fastapi",), "the richer web layer, used when it installs", "pip"),
+    ("pydantic", ("pydantic",), "request models for FastAPI; the built-in stand-in replaces it on the phone", "pip"),
     ("python-dotenv", ("dotenv",), ".env support", "pip"),
     ("lxml", ("lxml",), "faster HTML parsing; the stdlib parser is used without it", "pip"),
     ("qrcode", ("qrcode",), "the QR code, laptop only", "pip"),
@@ -163,8 +163,18 @@ def explain(report: Dict[str, Any]) -> str:
 
     if not broken and not missing:
         lines.append(f"All {len(report['required_present'])} required packages import.")
+        lines.append("")
+        lines.append("Web layer: FastAPI" if _has("fastapi") else "Web layer: built-in stand-in (Starlette)")
 
     return "\n".join(lines)
+
+
+def _has(package: str) -> bool:
+    for name, names, _why, _fix in REQUIRED + OPTIONAL:
+        if name == package:
+            ok, _exc = _import_one(names)
+            return ok
+    return False
 
 
 def _main(argv: List[str]) -> int:

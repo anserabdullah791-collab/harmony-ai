@@ -49,6 +49,7 @@ from __future__ import annotations
 import dataclasses
 import inspect
 import os
+from contextlib import asynccontextmanager
 from typing import Any, Callable, Dict, List, Optional, Tuple, Union, get_type_hints
 
 # --------------------------------------------------------------------------
@@ -375,7 +376,9 @@ except ImportError:  # pragma: no cover - the phone path
         """
 
         def __init__(self, **_kwargs: Any):
-            super().__init__()
+            self._startup: List[Callable[..., Any]] = []
+            self._shutdown: List[Callable[..., Any]] = []
+            super().__init__(lifespan=self._lifespan)
 
         # -- routing ------------------------------------------------------
         def include_router(self, router: APIRouter, *, prefix: str = "", **_kwargs: Any) -> None:
@@ -421,15 +424,32 @@ except ImportError:  # pragma: no cover - the phone path
             return decorator
 
         # -- lifecycle ----------------------------------------------------
+        # Starlette removed Router.on_startup and on_shutdown, so the newest
+        # version pip installs has no such attribute and the app died at import
+        # on his phone. Lifespan is the supported hook and it exists in every
+        # version this project could meet, so the callbacks are collected here and
+        # run from a lifespan context instead of reaching into the router.
         def on_event(self, event_type: str):
             def decorator(func: Callable[..., Any]) -> Callable[..., Any]:
                 if event_type == "startup":
-                    self.router.on_startup.append(func)
+                    self._startup.append(func)
                 elif event_type == "shutdown":
-                    self.router.on_shutdown.append(func)
+                    self._shutdown.append(func)
                 return func
 
             return decorator
+
+        @asynccontextmanager
+        async def _lifespan(self, _app: Any):
+            for func in self._startup:
+                result = func()
+                if inspect.isawaitable(result):
+                    await result
+            yield
+            for func in self._shutdown:
+                result = func()
+                if inspect.isawaitable(result):
+                    await result
 
         # -- middleware ---------------------------------------------------
         def add_middleware(self, middleware_class: Any, **options: Any) -> None:
