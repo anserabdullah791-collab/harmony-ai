@@ -26,6 +26,10 @@ from ..connections import providers as connection_providers
 from ..connections import service as connections
 from ..media import camera as media_camera
 from .. import abilities as ability_registry
+from .. import automations as automation_store
+from .. import packs as pack_library
+from .. import vault
+from ..automations import engine as automation_engine
 from ..sentinel import alerts as sentinel_alerts
 from ..sentinel import cyber as sentinel_cyber
 from ..sentinel import pulse as sentinel_pulse
@@ -404,6 +408,171 @@ def sentinel_clear() -> Dict[str, Any]:
 # --------------------------------------------------------------------------
 # Abilities - teaching her something new
 # --------------------------------------------------------------------------
+
+# --------------------------------------------------------------------------
+# Automations - alarms that actually fire
+# --------------------------------------------------------------------------
+
+@router.get("/automations")
+def automations_list() -> Dict[str, Any]:
+    return {"automations": automation_store.list_all(),
+            "status": automation_engine.status()}
+
+
+class AutomationCreate(BaseModel):
+    label: str = ""
+    at: str
+    kind: str = "alarm"
+    days: List[int] = []
+    date: str = ""
+
+
+@router.post("/automations")
+def automations_create(payload: AutomationCreate) -> Dict[str, Any]:
+    try:
+        created = automation_store.add(
+            label=payload.label or "Alarm", at=payload.at, kind=payload.kind,
+            days=payload.days, date=payload.date,
+        )
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+    automation_engine.start()
+    return {"ok": True, "automation": created.as_dict()}
+
+
+@router.delete("/automations/{automation_id}")
+def automations_delete(automation_id: str) -> Dict[str, Any]:
+    return automation_store.remove(automation_id)
+
+
+@router.post("/automations/{automation_id}/enable")
+def automations_enable(automation_id: str) -> Dict[str, Any]:
+    return automation_store.set_enabled(automation_id, True)
+
+
+@router.post("/automations/{automation_id}/disable")
+def automations_disable(automation_id: str) -> Dict[str, Any]:
+    return automation_store.set_enabled(automation_id, False)
+
+
+@router.get("/automations/status")
+def automations_status() -> Dict[str, Any]:
+    return automation_engine.status()
+
+
+@router.post("/automations/start")
+def automations_start() -> Dict[str, Any]:
+    return automation_engine.start()
+
+
+@router.post("/automations/stop")
+def automations_stop() -> Dict[str, Any]:
+    return automation_engine.stop()
+
+
+# --------------------------------------------------------------------------
+# Vault - secret projects
+# --------------------------------------------------------------------------
+
+@router.get("/vault/status")
+def vault_status() -> Dict[str, Any]:
+    return vault.status()
+
+
+class VaultPassphrase(BaseModel):
+    passphrase: str
+
+
+@router.post("/vault/create")
+def vault_create(payload: VaultPassphrase) -> Dict[str, Any]:
+    result = vault.create(payload.passphrase)
+    if not result.get("ok"):
+        raise HTTPException(400, result.get("message", "Could not create."))
+    return result
+
+
+@router.post("/vault/unlock")
+def vault_unlock(payload: VaultPassphrase) -> Dict[str, Any]:
+    result = vault.unlock(payload.passphrase)
+    if not result.get("ok"):
+        raise HTTPException(401, result.get("message", "Could not unlock."))
+    return result
+
+
+@router.post("/vault/lock")
+def vault_lock() -> Dict[str, Any]:
+    return vault.lock()
+
+
+@router.get("/vault/projects")
+def vault_projects() -> Dict[str, Any]:
+    return {"projects": vault.list_projects(), "unlocked": vault.is_unlocked()}
+
+
+class VaultProject(BaseModel):
+    title: str
+    description: str = ""
+
+
+@router.post("/vault/projects")
+def vault_project_create(payload: VaultProject) -> Dict[str, Any]:
+    result = vault.create_project(payload.title, payload.description)
+    if not result.get("ok"):
+        raise HTTPException(400, result.get("message", "Could not create."))
+    return result
+
+
+@router.delete("/vault/projects/{project_id}")
+def vault_project_delete(project_id: str) -> Dict[str, Any]:
+    return vault.delete_project(project_id)
+
+
+@router.get("/vault/projects/{project_id}/entries")
+def vault_entries(project_id: str, name: str = "") -> Dict[str, Any]:
+    result = vault.read_entry(project_id, name)
+    return result
+
+
+class VaultEntry(BaseModel):
+    name: str
+    content: str
+
+
+@router.post("/vault/projects/{project_id}/entries")
+def vault_entry_write(project_id: str, payload: VaultEntry) -> Dict[str, Any]:
+    result = vault.add_entry(project_id, payload.name, payload.content)
+    if not result.get("ok"):
+        raise HTTPException(400, result.get("message", "Could not save."))
+    return result
+
+
+# --------------------------------------------------------------------------
+# Packs - teacher, management, design, construction
+# --------------------------------------------------------------------------
+
+@router.get("/packs")
+def packs_list() -> Dict[str, Any]:
+    return {"packs": [p.as_dict() for p in pack_library.all_packs().values()]}
+
+
+class PackPlan(BaseModel):
+    pack: str
+    goal: str
+    weeks: int = 12
+
+
+@router.post("/packs/plan")
+def packs_plan(payload: PackPlan) -> Dict[str, Any]:
+    chosen = pack_library.get(payload.pack)
+    if not chosen:
+        raise HTTPException(404, f"There is no {payload.pack} pack.")
+
+    result = pack_library.plan(chosen, payload.goal, weeks=payload.weeks)
+    return {"ok": True, "plan": result,
+            "text": pack_library.render(result),
+            "summary": pack_library.summarise(result)}
+
 
 @router.get("/abilities")
 def abilities_list() -> Dict[str, Any]:

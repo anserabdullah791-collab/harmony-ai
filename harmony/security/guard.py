@@ -136,6 +136,10 @@ class Guard:
             if action in safe_actions:
                 return Risk.LOW
 
+        if skill_name == "vault":
+            # Reading a sealed project is as sensitive as writing one.
+            return Risk.HIGH
+
         if skill_name == "abilities":
             # Writing a draft touches nothing live. Installing it puts code into
             # her own source, and deleting or running one is a real change.

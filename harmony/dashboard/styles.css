@@ -1696,3 +1696,46 @@ body.lite .sound-desc { display: none; }
 .ab-code { width: 100%; min-height: 320px; margin-top: 12px; background: #0b0d10; color: #e5e7eb;
   border: 1px solid var(--line); border-radius: 10px; padding: 14px; font-family: ui-monospace, monospace;
   font-size: 12.5px; line-height: 1.6; resize: vertical; }
+
+/* ══ Automations ═══════════════════════════════════════════ */
+.auto-form { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.auto-form .input { flex: 1; min-width: 140px; }
+.auto-form input[type="time"] { max-width: 150px; }
+.auto-days { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 12px; font-size: 12.5px; color: var(--muted); }
+.auto-days label { display: flex; align-items: center; gap: 5px; cursor: pointer; }
+.auto-row { display: flex; align-items: center; gap: 14px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.auto-row:last-child { border-bottom: none; }
+.auto-off { opacity: .45; }
+.auto-time { font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--text); min-width: 58px; }
+.auto-main { flex: 1; min-width: 0; }
+.auto-label { font-size: 13.5px; font-weight: 600; color: var(--text); }
+.auto-sub { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+.auto-actions { display: flex; gap: 6px; }
+.auto-actions .btn { padding: 5px 10px; font-size: 11.5px; }
+
+/* ══ Vault ═════════════════════════════════════════════════ */
+.vault-factors { margin-top: 14px; display: grid; gap: 6px; }
+.vf-row { display: flex; justify-content: space-between; gap: 12px; font-size: 12px;
+  padding: 6px 0; border-bottom: 1px solid var(--line); }
+.vf-row:last-child { border-bottom: none; }
+.vf-row span { color: var(--muted); }
+.vf-ok { color: #6ee7a8; font-weight: 600; }
+.vf-no { color: #fca5a5; font-weight: 500; text-align: right; max-width: 62%; font-size: 11px; }
+.vault-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+.vault-card { border: 1px solid var(--line); border-radius: 11px; padding: 14px; background: rgba(255,255,255,.03); }
+.vault-title { font-size: 13.5px; font-weight: 700; color: var(--text); }
+.vault-sub { font-size: 11.5px; color: var(--muted); margin-top: 4px; }
+.vault-entries { display: flex; gap: 7px; flex-wrap: wrap; margin: 10px 0; }
+.vault-entries .btn { padding: 4px 9px; font-size: 11.5px; }
+
+/* ══ Packs ═════════════════════════════════════════════════ */
+.pack-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; }
+.pack-card { border: 1px solid var(--line); border-radius: 11px; padding: 15px; cursor: pointer;
+  background: rgba(255,255,255,.03); transition: border-color .15s, background .15s; }
+.pack-card:hover { border-color: rgba(255,255,255,.28); background: rgba(255,255,255,.06); }
+.pack-name { font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .6px; color: var(--accent, #8ab4f8); }
+.pack-desc { font-size: 12.5px; color: var(--muted); margin-top: 7px; line-height: 1.5; }
+.pack-meta { font-size: 11px; color: var(--muted); margin-top: 9px; opacity: .75; line-height: 1.5; }
+.pack-out { margin-top: 14px; background: #0b0d10; border: 1px solid var(--line); border-radius: 10px;
+  padding: 16px; font-family: ui-monospace, monospace; font-size: 12px; line-height: 1.65;
+  color: #d7dde5; white-space: pre-wrap; max-height: 520px; overflow: auto; }

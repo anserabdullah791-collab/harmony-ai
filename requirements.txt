@@ -12,3 +12,6 @@ numpy>=1.26
 onnxruntime>=1.17
 qrcode==7.4.2
 sgp4==2.27
+
+# Vault — AES-256-GCM and scrypt
+cryptography>=42

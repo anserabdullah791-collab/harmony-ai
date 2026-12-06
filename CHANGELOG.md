@@ -7,6 +7,87 @@ successes is a marketing document.
 
 ---
 
+## 1.9.0 — 6 December 2026
+
+*Alarms she keeps, a vault she cannot open, and four playbooks.*
+
+### Automations
+
+"Wake me at six" is the whole specification, and underneath it is a clock parser
+that reads how he actually talks: "six", "6:30 am", "18:45", "6 baje", "six
+thirty", "in 20 minutes", "every weekday at 7". A bare "6" for a wake-up means
+morning; for a reminder it means evening if the morning has passed. Unclear times
+are asked about rather than guessed, because waking him at the wrong hour is worse
+than asking.
+
+The engine is one daemon thread on a twenty-second tick with no cleverness: it
+asks the store what is due and hands it to a callback. A two-minute grace window
+means a late tick still fires instead of being skipped, but a machine that was off
+all night does not wake him with six alarms at once. Recurring entries are
+recomputed from the wall clock every tick rather than stored as instants, so a
+clock change cannot silently move his alarm by an hour.
+
+Verified end to end: an alarm set for one minute ahead fired after about fifty
+seconds.
+
+**The honest limits, on the page and in the code:** she rings on the MacBook and
+in the dashboard, and stays awake if the disk does. In the dashboard and on the
+phone as a PWA she rings while the page is open, because a web page is not a
+background service. She cannot set the iQOO phone's own clock alarm, because
+Android does not let an outside app do that without a privileged API.
+
+### Vault
+
+He asked for projects behind voice, iris and fingerprint. Two of those three are
+real.
+
+Real: AES-256-GCM authenticated encryption, scrypt key derivation at 2^15, nothing
+in plaintext ever, the key only in memory, and death of the key on lock, on
+fifteen minutes idle, and on process exit. Verified by grepping the sealed file
+for its own contents: zero hits, file mode 0600.
+
+Not real, and stated as such: **iris**, because a selfie camera has no infrared
+and a printed photo defeats it, so calling that iris recognition would be security
+theatre. **Touch ID from inside this process**, because it needs a signed
+LocalAuthentication helper that does not exist yet; the hook reports unavailable
+rather than showing a green tick that does nothing.
+
+The gate is therefore his voice, then his passphrase typed rather than spoken,
+because a passphrase said aloud into a room is not a secret.
+
+**The trade-off, stated plainly:** if he forgets the passphrase the contents are
+gone. There is no recovery path, because a recovery path is a second key and a
+second key is a second way in.
+
+**Fixed during the build:** scrypt at these settings needs exactly 32 MiB, which is
+OpenSSL's default ceiling, so it failed by one byte with "memory limit exceeded".
+`maxmem` is now set explicitly.
+
+### Packs
+
+Teacher, management, design and construction, each a phase model with real
+deliverables, checklists and risks rather than a paragraph of advice. Planning a
+school produces eight dated phases from site survey to handover; planning teaching
+produces eight from framing the outcome to closing the loop.
+
+Two decisions worth naming. Assessment is designed *before* lessons, because a
+paper written after the teaching tests whatever was easy to teach. And every plan
+ends with the questions only he can answer, because a plan built on an invented
+site, class or budget is worse than no plan.
+
+`plan()` distributes weeks by weight rather than evenly, with a minimum of one
+week per phase, so a feasibility study and a handover are not pretended to be the
+same size.
+
+### Everywhere else
+
+Dashboard gained Automations, Vault and Packs pages. The engine pushes each fire
+over the existing WebSocket, so the dashboard rings and speaks on whatever page he
+happens to be on. `cryptography` added to requirements. `docs/VOICE-COMMANDS.md`
+regenerated from the registry, now 18 sections.
+
+---
+
 ## 1.8.0 — 6 December 2026
 
 *Sentinel early warning, and abilities she installs herself.*

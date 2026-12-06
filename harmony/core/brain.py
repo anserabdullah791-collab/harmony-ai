@@ -226,6 +226,81 @@ def parse_rules(raw: str) -> Intent:
     if re.search(r"^(how\s+much\s+battery|battery\s+(status|level))", lowered):
         return Intent(kind="action", skill="system", args={"action": "battery"}, description="Checking battery")
 
+    # --- automations: alarms and reminders ---------------------------------
+    if re.search(r"\bcan\s+you\s+(actually\s+)?wake\s+me\b|\bwill\s+(the\s+)?alarm\s+(really\s+)?(ring|work)\b", lowered):
+        return Intent(kind="action", skill="automations", args={"action": "capability"},
+                      description="Explaining where alarms ring")
+
+    # Checked before the general time rules, because "wake me at six" is a
+    # request to set something, not a question about what time it is.
+    if re.search(r"\b(wake\s+me|set\s+(an?\s+)?alarm|alarm\s+(for|at)|"
+                 r"remind\s+me|reminder\s+(for|at)|set\s+(a\s+)?reminder|"
+                 r"every\s+(day|weekday|monday|tuesday|wednesday|thursday|friday|saturday|sunday))\b",
+                 lowered) \
+       and not re.search(r"\b(what|which|list|show|delete|remove|cancel|turn\s+off)\b", lowered):
+        return Intent(kind="action", skill="automations",
+                      args={"action": "add", "text": raw},
+                      description="Setting that for you")
+
+    if re.search(r"\b(what|which|list|show)\b.*\b(alarms?|reminders?|automations?)\b", lowered):
+        return Intent(kind="action", skill="automations", args={"action": "list"},
+                      description="Listing your alarms")
+
+    # Deleting an alarm, read procedurally rather than by regex, because the
+    # label can sit on either side of the noun: "delete my wake up alarm" and
+    # "delete the alarm called wake up" are the same request.
+    alarm_verb = re.search(r"\b(?:delete|remove|cancel)\s+(.+)$", lowered)
+    if alarm_verb and re.search(r"\b(alarm|reminder|automation)s?\b", lowered):
+        rest = alarm_verb.group(1)
+        noun = re.search(r"\b(alarm|reminder|automation)s?\b", rest)
+        if noun:
+            # \b and \s* rather than \s+, because "the" alone has no trailing
+            # space and an article would otherwise be read as the name.
+            before = re.sub(r"^(?:my|the|a|an)\b\s*", "", rest[:noun.start()].strip())
+            after = re.sub(r"^(?:called|named|for|to|about)\b\s*",
+                           "", rest[noun.end():].strip())
+            name = (before or after).strip(" ?.!")
+            if name:
+                return Intent(kind="action", skill="automations",
+                              args={"action": "remove", "name": name},
+                              description="Deleting that alarm")
+
+    # --- vault: secret projects -------------------------------------------
+    if re.search(r"\b(lock|seal)\s+(the\s+)?vault\b", lowered):
+        return Intent(kind="action", skill="vault", args={"action": "lock"},
+                      description="Locking the vault")
+
+    if re.search(r"\bvault\b", lowered) and re.search(r"\b(what|list|show|status|unlocked|locked|inside|in\s+it)\b", lowered):
+        return Intent(kind="action", skill="vault",
+                      args={"action": "list" if "unlocked" not in lowered else "status"},
+                      description="Checking the vault")
+
+    # --- packs: the four domains ------------------------------------------
+    pack_plan = re.search(r"\b(?:plan|blueprint|playbook|roadmap)\b", lowered)
+    if pack_plan and re.search(r"\b(school|teach|lesson|curriculum|class)\b", lowered):
+        return Intent(kind="action", skill="packs",
+                      args={"action": "plan", "pack": "teacher", "text": raw},
+                      description="Planning that as teaching work")
+
+    if pack_plan and re.search(r"\b(build|construct|house|plot|site|building|renovat)\b", lowered):
+        return Intent(kind="action", skill="packs",
+                      args={"action": "plan", "pack": "construction", "text": raw},
+                      description="Planning that as building work")
+
+    if pack_plan and re.search(r"\b(team|manage|hiring|okr|delegat|staff)\b", lowered):
+        return Intent(kind="action", skill="packs",
+                      args={"action": "plan", "pack": "management", "text": raw},
+                      description="Planning that as team work")
+
+    if pack_plan and re.search(r"\b(brand|design|logo|ui|ux|identity)\b", lowered):
+        return Intent(kind="action", skill="packs",
+                      args={"action": "plan", "pack": "design", "text": raw},
+                      description="Planning that as design work")
+
+    if re.search(r"\b(what|which|list|show)\b.*\bpacks?\b", lowered):
+        return Intent(kind="action", skill="packs", args={"action": "list"},
+                      description="Listing her packs")
+
     # --- abilities: teaching her something new ---------------------------
     # Checked before the general rules because "create an ability that counts
     # words" would otherwise be answered by the word-counting ability itself.

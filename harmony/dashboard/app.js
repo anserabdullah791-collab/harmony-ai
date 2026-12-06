@@ -658,6 +658,12 @@
         refreshPending();
       }
 
+      if (msg.event === "automation" && window.HarmonyAutomations) {
+        // The engine fired an alarm. Ring wherever the dashboard happens to be,
+        // because he may be on any page when it goes off.
+        window.HarmonyAutomations.ring(msg);
+      }
+
       if (msg.event === "result" && msg.ok === false) {
         // already rendered by the HTTP response; keep socket quiet
       }
@@ -1035,6 +1041,15 @@
       loadSounds().catch(() => {});
     }
 
+    if (name === "automations" && window.HarmonyAutomations) {
+      window.HarmonyAutomations.init();
+    }
+    if (name === "vault" && window.HarmonyVault) {
+      window.HarmonyVault.init();
+    }
+    if (name === "packs" && window.HarmonyPacks) {
+      window.HarmonyPacks.init();
+    }
     if (name === "sentinel" && window.HarmonySentinel) {
       window.HarmonySentinel.init();
     }

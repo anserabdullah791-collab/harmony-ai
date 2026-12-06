@@ -126,6 +126,26 @@ async def on_startup() -> None:
     except Exception:
         pass
 
+    # The clock. Alarms are useless if they only work while someone is looking at
+    # the dashboard, so the engine starts with the server and pushes each fire to
+    # every open client, which rings there.
+    try:
+        from ..automations import engine as automation_engine
+
+        def announce(automation) -> None:
+            manager.broadcast_threadsafe({
+                "event": "automation",
+                "label": automation.label,
+                "at": automation.at,
+                "kind": automation.kind,
+                "message": automation.message or automation.label,
+            })
+
+        automation_engine.subscribe(announce)
+        automation_engine.start()
+    except Exception:
+        pass
+
     audit.record("startup", channel="system", detail="Harmony server started")
 
 

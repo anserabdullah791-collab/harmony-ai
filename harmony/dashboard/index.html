@@ -46,6 +46,15 @@
       <button class="nav-item" data-view="voice">
         <span class="ico">◎</span> Voice
       </button>
+      <button class="nav-item" data-view="automations">
+        <span class="ico">⏰</span> Automations
+      </button>
+      <button class="nav-item" data-view="vault">
+        <span class="ico">🔒</span> Vault
+      </button>
+      <button class="nav-item" data-view="packs">
+        <span class="ico">◆</span> Packs
+      </button>
       <button class="nav-item" data-view="sentinel">
         <span class="ico">◈</span> Sentinel
       </button>
@@ -258,6 +267,153 @@
 
 
     <!-- Apps -->
+    <section class="view" id="view-automations">
+      <div class="panel-head">
+        <h2>Automations</h2>
+        <p class="sub">Alarms, reminders and routines she keeps. She rings on this machine and here, and she says plainly that she cannot set your phone's own clock alarm.</p>
+      </div>
+
+      <div class="card" id="autoRing" style="display:none;border-color:#ef4444;background:rgba(239,68,68,.08)">
+        <div class="cam-head">
+          <div>
+            <div class="cam-state on" id="autoRingText">Alarm</div>
+            <div class="cam-note">Ring now. It will not repeat.</div>
+          </div>
+          <div class="cam-actions" style="margin:0">
+            <button class="btn primary" id="autoSilence">Silence</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="cam-head">
+          <div>
+            <div class="cam-state" id="autoState">Checking…</div>
+            <div class="cam-note" id="autoNext"></div>
+          </div>
+          <div class="cam-actions" style="margin:0">
+            <button class="btn ghost" id="autoRefresh">Refresh</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3 class="card-title">Add one</h3>
+        <div class="auto-form">
+          <input class="input" id="autoLabel" placeholder="Label, e.g. Wake up">
+          <input class="input" id="autoAt" type="time" value="06:00">
+        </div>
+        <div class="auto-days" id="autoDays">
+          <label><input type="checkbox" value="0"> Mon</label>
+          <label><input type="checkbox" value="1"> Tue</label>
+          <label><input type="checkbox" value="2"> Wed</label>
+          <label><input type="checkbox" value="3"> Thu</label>
+          <label><input type="checkbox" value="4"> Fri</label>
+          <label><input type="checkbox" value="5"> Sat</label>
+          <label><input type="checkbox" value="6"> Sun</label>
+        </div>
+        <div class="cam-actions">
+          <button class="btn primary" id="autoAdd">Set it</button>
+        </div>
+        <p class="cam-warn" id="autoMsg"></p>
+      </div>
+
+      <div class="card">
+        <h3 class="card-title">Set</h3>
+        <div id="autoList"></div>
+        <p class="cam-warn" id="autoCap" style="margin-top:14px"></p>
+      </div>
+    </section>
+
+    <section class="view" id="view-vault">
+      <div class="panel-head">
+        <h2>Vault</h2>
+        <p class="sub">Secret projects, sealed on disk with AES-256-GCM. The key is derived from your passphrase and lives only in memory. There is no recovery path, by design.</p>
+      </div>
+
+      <div class="card">
+        <div class="cam-head">
+          <div>
+            <div class="cam-state" id="vaultState">Checking…</div>
+            <div class="cam-note">Auto-locks after 15 minutes idle</div>
+          </div>
+          <div class="cam-actions" style="margin:0">
+            <button class="btn ghost" id="vaultLock" style="display:none">Lock now</button>
+          </div>
+        </div>
+        <div id="vaultFactors" class="vault-factors"></div>
+      </div>
+
+      <div class="card" id="vaultSetup" style="display:none">
+        <h3 class="card-title">Make the vault</h3>
+        <p class="cam-warn">This passphrase is the only key. If you lose it, the contents are gone. Write it down somewhere physical.</p>
+        <input class="input" id="vaultNewPass" type="password" placeholder="Passphrase, at least 8 characters">
+        <div class="cam-actions">
+          <button class="btn primary" id="vaultMake">Create it</button>
+        </div>
+        <p class="cam-warn" id="vaultSetupMsg"></p>
+      </div>
+
+      <div class="card" id="vaultGate" style="display:none">
+        <h3 class="card-title">Unlock</h3>
+        <input class="input" id="vaultPass" type="password" placeholder="Passphrase">
+        <div class="cam-actions">
+          <button class="btn primary" id="vaultUnlockBtn">Unlock</button>
+        </div>
+        <p class="cam-warn" id="vaultGateMsg"></p>
+      </div>
+
+      <div id="vaultBody" style="display:none">
+        <div class="card">
+          <h3 class="card-title">Projects</h3>
+          <div class="vault-grid" id="vaultProjects"></div>
+          <div class="auto-form" style="margin-top:14px">
+            <input class="input" id="vaultNewTitle" placeholder="New project name">
+            <button class="btn primary" id="vaultNewBtn">Create</button>
+          </div>
+        </div>
+
+        <div class="card" id="vaultEditor" style="display:none">
+          <div class="ab-head">
+            <span class="ab-name" id="vaultEditorName"></span>
+          </div>
+          <div class="vault-entries" id="vaultEntryList"></div>
+          <input class="input" id="vaultEntryName" placeholder="Entry name">
+          <textarea class="ab-code" id="vaultEntryBody" placeholder="Contents" style="min-height:200px"></textarea>
+          <div class="cam-actions">
+            <button class="btn primary" id="vaultSaveEntry">Seal it</button>
+          </div>
+          <p class="cam-warn" id="vaultMsg"></p>
+        </div>
+      </div>
+    </section>
+
+    <section class="view" id="view-packs">
+      <div class="panel-head">
+        <h2>Packs</h2>
+        <p class="sub">Teacher, management, design and construction playbooks. Each one is a phase model with real deliverables, checklists and risks, turned into a dated plan against your timeline.</p>
+      </div>
+
+      <div class="card">
+        <h3 class="card-title">The four</h3>
+        <div class="pack-grid" id="packList"></div>
+      </div>
+
+      <div class="card">
+        <h3 class="card-title">Build a plan</h3>
+        <div class="auto-form">
+          <input class="input" id="packName" placeholder="Pack, e.g. teacher">
+          <input class="input" id="packWeeks" type="number" value="12" min="2" max="104">
+        </div>
+        <input class="input" id="packGoal" placeholder="Goal, e.g. a school for 400 students" style="margin-top:10px">
+        <div class="cam-actions">
+          <button class="btn primary" id="packBuild">Plan it</button>
+        </div>
+        <p class="cam-warn" id="packMsg"></p>
+        <pre class="pack-out" id="packOut" style="display:none"></pre>
+      </div>
+    </section>
+
     <section class="view" id="view-sentinel">
       <div class="panel-head">
         <h2>Sentinel</h2>
@@ -894,6 +1050,9 @@
     <script src="/static/camera.js"></script>
     <script src="/static/sentinel.js"></script>
     <script src="/static/abilities.js"></script>
+    <script src="/static/automations.js"></script>
+    <script src="/static/vault.js"></script>
+    <script src="/static/packs.js"></script>
 <script src="/static/app.js"></script>
 </body>
 </html>

@@ -41,6 +41,19 @@ when does the ISS pass over me
 what's happening in the world
 ```
 
+## automations
+
+Alarms, reminders and routines that actually fire.
+
+```
+wake me at six
+set an alarm for 6:30 am
+remind me to call Ali at 5pm
+every weekday at 7 in the morning
+what alarms do I have
+delete my wake up alarm
+```
+
 ## camera
 
 Her eyes, on your command only, with a hard off switch.
@@ -93,6 +106,18 @@ what do you regret
 open Forge
 ```
 
+## packs
+
+Teacher, management, design and construction playbooks.
+
+```
+what packs do you have
+plan a school A to Z
+make me a construction plan for a house
+design plan for a brand identity
+management plan for my team
+```
+
 ## scholar
 
 Checked reference knowledge across twenty fields.
@@ -135,6 +160,18 @@ Run a shell command, subject to the deny list.
 ```
 run ls -la in my projects folder
 check disk space
+```
+
+## vault
+
+Encrypted secret projects, opened with your voice and passphrase.
+
+```
+is the vault unlocked
+lock the vault
+what is in the vault
+open my project called Orion
+create a project called Orion
 ```
 
 ## web_reader
